@@ -495,7 +495,7 @@
 
 .zt-fig-box {
   margin: 10px 0;
-  padding: 12px;
+  padding: 8px;
   border-radius: 12px;
   background: #ffffff;
   border: 1px solid var(--border-subtle);
@@ -504,20 +504,76 @@
 }
 
 .zt-fig-img {
-  max-width: 100%;
-  max-height: 280px;
+  width: 100%;
+  height: auto;
+  max-height: 78vh;
+  object-fit: contain;
   border-radius: 6px;
   display: block;
   margin: 0 auto 8px;
+  cursor: zoom-in;
+}
+
+.zt-lightbox-card {
+  width: 96vw;
+  height: 94vh;
+  background: #ffffff;
+  border-radius: 16px;
+  padding: 16px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  box-shadow: var(--shadow-lg);
+}
+
+.zt-lightbox-img {
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  cursor: zoom-out;
 }
 
 .zt-fig-actions {
   display: flex;
   align-items: center;
   justify-content: center;
+  flex-wrap: wrap;
   gap: 10px;
   font-size: 12px;
   color: var(--text-muted);
+}
+
+.zt-fig-size-ctl {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: var(--bg-surface-soft);
+  border: 1px solid var(--border-subtle);
+  font-size: 11.5px;
+  color: var(--text-secondary);
+}
+
+.zt-fig-size-slider {
+  width: 96px;
+  accent-color: var(--zt-primary);
+  cursor: pointer;
+}
+
+.zt-fig-size-val {
+  min-width: 34px;
+  text-align: center;
+  font-family: var(--font-mono);
+  color: var(--zt-primary);
+}
+
+.zt-fig-size-preset {
+  padding: 2px 7px !important;
+  font-size: 11px !important;
+  border-radius: 6px !important;
 }
 
 .zt-fig-pick-btn {
@@ -560,18 +616,132 @@
   margin-bottom: 8px;
 }
 
+.zt-fold-details {
+  border-radius: 10px;
+  overflow: hidden;
+}
+
+.zt-fold-answer {
+  background: #ecfdf5;
+  border: 1px solid #a7f3d0;
+  border-left: 4px solid var(--success);
+  color: #064e3b;
+}
+
+.zt-fold-analysis {
+  background: #eff6ff;
+  border: 1px solid #bfdbfe;
+  border-left: 4px solid var(--it-primary);
+  color: #1e3a8a;
+}
+
+.zt-fold-details summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 14px;
+  font-size: 13.5px;
+  font-weight: 800;
+  cursor: pointer;
+  list-style: none;
+  user-select: none;
+}
+
+.zt-fold-details summary::-webkit-details-marker {
+  display: none;
+}
+
+.zt-fold-details summary::before {
+  content: '▶ ';
+  font-size: 10px;
+  margin-right: 6px;
+  display: inline-block;
+  transition: transform 0.18s ease;
+}
+
+.zt-fold-details[open] summary::before {
+  transform: rotate(90deg);
+}
+
+.zt-fold-hint {
+  font-size: 11.5px;
+  font-weight: 600;
+  opacity: 0.72;
+  margin-left: auto;
+}
+
+.zt-fold-details[open] .zt-fold-hint {
+  display: none;
+}
+
+.zt-fold-body {
+  padding: 2px 14px 12px;
+  font-size: 13.5px;
+  line-height: 1.7;
+  white-space: pre-wrap;
+  border-top: 1px dashed rgba(15, 23, 42, 0.1);
+  padding-top: 10px;
+}
+
+/* 智能题库上下分页栏 */
+.zt-bank-pager {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 10px 14px;
+  background: var(--bg-surface-soft);
+  border: 1px solid var(--border-subtle);
+  border-radius: 12px;
+  margin-bottom: 14px;
+}
+
+.zt-bank-pager.bottom {
+  margin-top: 14px;
+  margin-bottom: 0;
+}
+
+.zt-pager-btns {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.zt-pager-btn {
+  padding: 5px 11px !important;
+  font-size: 12.5px !important;
+  border-radius: 8px !important;
+}
+
+.zt-pager-btn.active {
+  background: linear-gradient(135deg, #c0562e, #ea580c) !important;
+  border-color: #c0562e !important;
+  color: #fff !important;
+}
+
+.zt-pager-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
 .zt-q-img-wrap {
   background: #f8fafc;
   border: 1px solid var(--border-subtle);
   border-radius: 10px;
-  padding: 10px;
+  padding: 8px;
   text-align: center;
 }
 
 .zt-q-img-wrap img {
-  max-width: 100%;
-  max-height: 320px;
+  width: 100%;
+  height: auto;
+  max-height: 78vh;
+  object-fit: contain;
   border-radius: 6px;
+  display: block;
+  margin: 0 auto;
 }
 
 .zt-q-answer-box {

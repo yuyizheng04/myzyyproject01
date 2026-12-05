@@ -62,6 +62,35 @@ function stripOuterMarkdownFence(text) {
   return m ? m[1].trim() : s;
 }
 
+/** 紧缩 AI 识别后的选择题选项排版：去掉选项间空行及选项中多余空格，完整保留代码块缩进 */
+function compactRecognizedMarkdown(text) {
+  const blocks = [];
+  let src = String(text || '').replace(/\r\n/g, '\n');
+  src = src.replace(/```[a-zA-Z0-9_-]*\n[\s\S]*?```/g, (m) => {
+    const idx = blocks.length;
+    blocks.push(m);
+    return `@@KEEP_CODE_${idx}@@`;
+  });
+
+  // 去掉选项之间（B/C/D 之前）的空行，但保留题干与选项 A 之间的一个空行
+  src = src.replace(/\n[ \t]*\n+(?=[ \t]*(?:[（(]?[B-Db-d][)）]|[B-Db-d][.、．]))/g, '\n');
+  src = src.replace(/([^\n])\n(?=[ \t]*(?:[（(]?A[)）]|A[.、．]))/g, '$1\n\n');
+  // 清理选项行内中文与字母/数字之间的多余空格，以及 "A. 内容" 的多余空格
+  src = src.split('\n').map(line => {
+    if (/^[ \t]*(?:[（(]?[A-D][)）]|[A-D][.、．])/.test(line)) {
+      return line
+        .replace(/^([ \t]*(?:[（(]?[A-D][)）]|[A-D][.、．]))[ \t]+/, '$1')
+        .replace(/([\u4e00-\u9fff])[ \t]+([A-Za-z0-9$])/g, '$1$2')
+        .replace(/([A-Za-z0-9$])[ \t]+([\u4e00-\u9fff])/g, '$1$2');
+    }
+    return line;
+  }).join('\n');
+  // 压缩连续 2 个以上空行
+  src = src.replace(/\n{3,}/g, '\n\n').trim();
+
+  return src.replace(/@@KEEP_CODE_(\d+)@@/g, (_, i) => blocks[Number(i)] || '');
+}
+
 function formatQuestionRow(row) {
   if (!row) return null;
   return {
@@ -444,8 +473,55 @@ router.patch('/questions/:id', (req, res) => {
 });
 
 router.delete('/questions/:id', (req, res) => {
-  db.prepare('DELETE FROM zt_questions WHERE id = ?').run(Number(req.params.id));
+  const id = Number(req.params.id);
+  db.prepare('DELETE FROM zt_questions WHERE id = ?').run(id);
+  // 同步从持久化组卷篮移除已删除的题目
+  const bRow = db.prepare('SELECT value FROM zt_settings WHERE key = ?').get('export_basket');
+  if (bRow) {
+    const basket = safeParse(bRow.value, { selectedIds: [], exportOpts: {} });
+    if (Array.isArray(basket.selectedIds) && basket.selectedIds.includes(id)) {
+      basket.selectedIds = basket.selectedIds.filter(x => x !== id);
+      db.prepare("UPDATE zt_settings SET value = ? WHERE key = 'export_basket'").run(JSON.stringify(basket));
+    }
+  }
   res.json({ deleted: true });
+});
+
+// ==================== 2.5 组卷篮 SQLite 持久化 ====================
+router.get('/basket', (req, res) => {
+  const row = db.prepare('SELECT value FROM zt_settings WHERE key = ?').get('export_basket');
+  const saved = row ? safeParse(row.value, {}) : {};
+  const existingIds = new Set(db.prepare('SELECT id FROM zt_questions').all().map(r => r.id));
+  const selectedIds = Array.isArray(saved.selectedIds)
+    ? saved.selectedIds.map(Number).filter(id => existingIds.has(id))
+    : [];
+  res.json({
+    selectedIds,
+    exportOpts: saved.exportOpts && typeof saved.exportOpts === 'object' ? saved.exportOpts : null
+  });
+});
+
+router.put('/basket', (req, res) => {
+  const b = req.body || {};
+  const existingIds = new Set(db.prepare('SELECT id FROM zt_questions').all().map(r => r.id));
+  const rawIds = Array.isArray(b.selectedIds) ? b.selectedIds.map(Number) : [];
+  const seen = new Set();
+  const selectedIds = [];
+  for (const id of rawIds) {
+    if (existingIds.has(id) && !seen.has(id)) {
+      seen.add(id);
+      selectedIds.push(id);
+    }
+  }
+  const payload = {
+    selectedIds,
+    exportOpts: b.exportOpts && typeof b.exportOpts === 'object' ? b.exportOpts : undefined
+  };
+  db.prepare(`
+    INSERT INTO zt_settings (key, value) VALUES ('export_basket', ?)
+    ON CONFLICT(key) DO UPDATE SET value = excluded.value
+  `).run(JSON.stringify(payload));
+  res.json(payload);
 });
 
 // ==================== 3. 知识点与设置 ====================
@@ -498,6 +574,7 @@ router.post('/clear', (req, res) => {
   });
   db.prepare('DELETE FROM zt_questions').run();
   db.prepare('DELETE FROM zt_papers').run();
+  db.prepare("DELETE FROM zt_settings WHERE key = 'export_basket'").run();
   if (req.body && req.body.restoreSamples) {
     seedZhiti();
   }
@@ -558,7 +635,7 @@ router.post('/ai/recognize-question', async (req, res) => {
       '1. 【代码块与缩进】凡是程序代码段（如 Python / 伪代码），必须用 ```python 和 ``` 包裹，严格保留每一行的层级缩进（每级缩进 4 个空格，尤其是 while / for / if / elif / else / def 内部语句的缩进绝不可丢失！）。',
       '2. 【符号准确】严格区分 Python 列表与切片使用的方括号 [...]（例如 s[:k]、[2,9,6,8,5,7,4]）与集合花括号 {...}，切勿把 [ ] 误识别为 { }，也不要遗漏冒号 :。',
       '3. 【公式规范】数学公式使用 LaTeX（行内 $...$，独立 $$...$$），但 Python 代码块内部禁止使用 $ 符号包裹。',
-      '4. 【选项排版】选择题选项 A. B. C. D. 建议每个选项独占一行，或用明显空格隔开，保留原始编号与标点。',
+      '4. 【选项紧凑排版】选择题选项 A. B. C. D. 每个选项独占一行，选项与选项之间只用单个换行符紧挨排列，禁止在选项中间插入空行；选项标号后及中英文之间保持紧凑，不要额外加空格。',
       '5. 【配图与坐标】若题中包含电路图、流程图、三视图、机械结构图、表格等非文字图形，务必在图形对应位置单独输出一行：`![图示](bbox:x,y,w,h)`，其中 x,y 为图形左上角、w,h 为宽高的归一化坐标（范围 0.00~1.00，相对整张输入图片，可略留 0.02 边距防止裁掉元件符号和标号，例如 `![图示](bbox:0.55,0.12,0.42,0.72)`），不要只写文字描述。',
       '6. 看不清的字写成 □，不要随意猜测。'
     ].join('\n');
@@ -568,7 +645,7 @@ router.post('/ai/recognize-question', async (req, res) => {
       { role: 'user', content: [{ type: 'text', text: userPrompt }, { type: 'image_url', image_url: { url: imgData } }] }
     ], { model: (config.visionModel || '').trim() || config.model, temperature: 0, maxTokens: 4096, timeoutMs: 90000 });
 
-    const plainText = stripOuterMarkdownFence(raw);
+    const plainText = compactRecognizedMarkdown(stripOuterMarkdownFence(raw));
     const blocks = [];
 
     let updated = null;
@@ -756,24 +833,36 @@ router.post('/ai/analyze-question', async (req, res) => {
 router.post('/ai/generate-answer', async (req, res) => {
   try {
     const { questionId, text, subject } = req.body || {};
-    let qText = text || '', qSubj = subject || '信息技术';
-    if (!qText && questionId) {
-      const q = db.prepare('SELECT text, subject FROM zt_questions WHERE id = ?').get(Number(questionId));
-      if (q) { qText = q.text; qSubj = q.subject; }
+    let qText = text || '', qSubj = subject || '信息技术', qImg = '';
+    if (questionId) {
+      const q = db.prepare('SELECT text, subject, image FROM zt_questions WHERE id = ?').get(Number(questionId));
+      if (q) {
+        if (!qText) qText = q.text;
+        qSubj = q.subject || qSubj;
+        qImg = q.image || '';
+      }
     }
-    if (!qText.trim()) return res.status(400).json({ error: '请先识别或输入题干文字' });
+    if (!qText.trim() && !qImg) return res.status(400).json({ error: '请先识别或输入题干文字' });
 
     const config = getAiConfig();
+    const useVision = Boolean(qImg && (config.visionModel || '').trim());
+    const userContent = useVision
+      ? [
+          { type: 'text', text: `学科：${qSubj}\n请结合题目图片（含电路图/结构图）与题干给出准确的中文参考答案与简洁解析：\n${qText.slice(0, 3500)}` },
+          { type: 'image_url', image_url: { url: qImg } }
+        ]
+      : `学科：${qSubj}\n题目：\n${qText.slice(0, 3500)}`;
+
     const raw = await callAiChat(config, [
       {
         role: 'system',
-        content: '你是一位高中技术学科金牌教师。请用规范的 Markdown 给出该题准确、清晰的参考答案与简要解析：涉及代码请使用 ```python 代码块并保留正确缩进，数学公式使用 LaTeX（$...$）。'
+        content: '你是一位浙江高中技术学科金牌教师。请直接用简洁规范的中文 Markdown 给出该题准确的参考答案与简要解析（不要输出思考过程）：涉及代码请使用 ```python 代码块并保留正确缩进，数学公式使用 LaTeX（$...$）。'
       },
-      {
-        role: 'user',
-        content: `学科：${qSubj}\n题目：\n${qText.slice(0, 3500)}`
-      }
-    ], { maxTokens: 4096 });
+      { role: 'user', content: userContent }
+    ], {
+      model: useVision ? config.visionModel.trim() : config.model,
+      maxTokens: 8192
+    });
 
     const answer = stripOuterMarkdownFence(raw);
     let updated = null;
@@ -794,12 +883,76 @@ function parseDataUrlImage(dataUrl) {
   if (!m) return null;
   const type = m[1].toLowerCase() === 'png' ? 'png' : 'jpg';
   const buffer = Buffer.from(m[2], 'base64');
-  return { type, buffer };
+  let natW = 0, natH = 0;
+  if (type === 'png' && buffer.length >= 24) {
+    natW = buffer.readUInt32BE(16);
+    natH = buffer.readUInt32BE(20);
+  } else if (type === 'jpg') {
+    let i = 2;
+    while (i + 9 < buffer.length) {
+      if (buffer[i] !== 0xff) { i++; continue; }
+      const marker = buffer[i + 1];
+      if (marker >= 0xc0 && marker <= 0xc3) {
+        natH = buffer.readUInt16BE(i + 5);
+        natW = buffer.readUInt16BE(i + 7);
+        break;
+      }
+      const segLen = buffer.readUInt16BE(i + 2);
+      i += 2 + segLen;
+    }
+  }
+  return { type, buffer, natW, natH };
+}
+
+function fitWordImgSize(img, maxW = 540, maxH = 380) {
+  if (!img || !img.natW || !img.natH) return { width: 480, height: 240 };
+  const ratio = Math.min(maxW / img.natW, maxH / img.natH, 1);
+  return {
+    width: Math.max(80, Math.round(img.natW * ratio)),
+    height: Math.max(40, Math.round(img.natH * ratio))
+  };
+}
+
+function getDateStamp6() {
+  const d = new Date();
+  return `${String(d.getFullYear()).slice(-2)}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}`;
+}
+
+function withDateSuffix(text, sep = ' ') {
+  const stamp = getDateStamp6();
+  const base = String(text || '').trim();
+  if (!base) return stamp;
+  if (base.endsWith(stamp)) return base;
+  return `${base}${sep}${stamp}`;
+}
+
+function prettifyLatex(str) {
+  const clean = (e) => String(e || '')
+    .replace(/\\text\{([^}]*)\}/g, '$1')
+    .replace(/\\mathrm\{([^}]*)\}/g, '$1')
+    .replace(/\\varphi/g, 'φ')
+    .replace(/\\Omega/g, 'Ω')
+    .replace(/\\mu/g, 'μ')
+    .replace(/\\times/g, '×')
+    .replace(/\\cdot/g, '·')
+    .replace(/\\le/g, '≤')
+    .replace(/\\ge/g, '≥')
+    .replace(/\\neq/g, '≠')
+    .replace(/\\approx/g, '≈')
+    .replace(/\\pm/g, '±')
+    .replace(/\\frac\{([^}]*)\}\{([^}]*)\}/g, '($1)/($2)')
+    .replace(/_\{([^}]*)\}/g, '$1')
+    .replace(/\^\{([^}]*)\}/g, '^$1')
+    .replace(/\\([a-zA-Z]+)/g, '$1')
+    .trim();
+  return String(str || '')
+    .replace(/\$\$([\s\S]+?)\$\$/g, (_, e) => clean(e))
+    .replace(/\$([^$\n]+?)\$/g, (_, e) => clean(e));
 }
 
 router.post('/export/docx', async (req, res) => {
   try {
-    const { questionIds, options } = req.body || {};
+    const { questionIds, options, inlineFigures } = req.body || {};
     if (!Array.isArray(questionIds) || questionIds.length === 0) {
       return res.status(400).json({ error: '请至少选择一道题目导出' });
     }
@@ -814,18 +967,20 @@ router.post('/export/docx', async (req, res) => {
       fileName: '浙江高中技术试卷',
       ...(options || {})
     };
+    const finalTitle = opts.title && opts.title.trim() ? withDateSuffix(opts.title, ' ') : '';
+    const finalFile = withDateSuffix(opts.fileName || opts.title || '试卷', '_');
 
     const getQ = db.prepare('SELECT * FROM zt_questions WHERE id = ?');
     const questions = questionIds.map(id => formatQuestionRow(getQ.get(Number(id)))).filter(Boolean);
     if (!questions.length) return res.status(404).json({ error: '未找到所选题目' });
 
     const children = [];
-    if (opts.title && opts.title.trim()) {
+    if (finalTitle) {
       children.push(new Paragraph({
         heading: HeadingLevel.HEADING_1,
         alignment: AlignmentType.CENTER,
         spacing: { after: 120 },
-        children: [new TextRun({ text: opts.title.trim(), bold: true, size: 36, font: 'Microsoft YaHei' })]
+        children: [new TextRun({ text: finalTitle, bold: true, size: 36, font: 'Microsoft YaHei' })]
       }));
     }
     if (opts.subtitle && opts.subtitle.trim()) {
@@ -843,14 +998,20 @@ router.post('/export/docx', async (req, res) => {
       }
       const prefix = opts.showNumber ? `${idx + 1}. ` : '';
       const metaTag = `[${q.subject} · ${q.question_type} · 难度${'★'.repeat(q.difficulty || 3)}]`;
+      // 先收集本题所有段落配置，除末段外全部设置 keepNext: true，让 Word/WPS 自动实现整题不跨页
+      const qParaConfigs = [];
 
-      children.push(new Paragraph({
+      qParaConfigs.push({
         spacing: { before: 200, after: 80 },
         children: [
           new TextRun({ text: prefix, bold: true, size: 22, font: 'Microsoft YaHei' }),
           new TextRun({ text: metaTag, size: 18, color: '475569', font: 'Microsoft YaHei' })
         ]
-      }));
+      });
+
+      const qFigs = (inlineFigures && Array.isArray(inlineFigures[q.id])) ? inlineFigures[q.id] : [];
+      let figCursor = 0;
+      let embeddedInlineFig = false;
 
       if (q.text && q.text.trim()) {
         let inCode = false;
@@ -859,58 +1020,84 @@ router.post('/export/docx', async (req, res) => {
             inCode = !inCode;
             return;
           }
+          if (!inCode && /^!\[[^\]]*\]\(bbox:[^)]+\)$/.test(line.trim())) {
+            const figItem = qFigs[figCursor++];
+            const croppedData = typeof figItem === 'string' ? figItem : (figItem && figItem.dataUrl);
+            const widthPct = (figItem && figItem.widthPct) ? Math.max(25, Math.min(100, Number(figItem.widthPct))) : 100;
+            const parsedFig = parseDataUrlImage(croppedData);
+            if (parsedFig) {
+              const targetMaxW = Math.round(540 * (widthPct / 100));
+              const targetMaxH = Math.round(420 * (widthPct / 100));
+              qParaConfigs.push({
+                alignment: AlignmentType.CENTER,
+                spacing: { before: 60, after: 100 },
+                children: [new ImageRun({ data: parsedFig.buffer, type: parsedFig.type, transformation: fitWordImgSize(parsedFig, Math.max(120, targetMaxW), Math.max(100, targetMaxH)) })]
+              });
+              embeddedInlineFig = true;
+            }
+            return;
+          }
           if (inCode) {
-            // 将前导空格转为不换行空格以在 Word 中严格保留 Python 缩进
             const indented = line.replace(/^ +/, m => '\u00A0'.repeat(m.length));
-            children.push(new Paragraph({
+            qParaConfigs.push({
               spacing: { after: 30 },
               indent: { left: 360 },
-              children: [new TextRun({ text: indented || ' ', size: 19, font: 'Consolas', color: '0F172A' })]
-            }));
+              children: [new TextRun({ text: indented || ' ', size: 19, font: 'Consolas', color: '000000' })]
+            });
           } else {
-            children.push(new Paragraph({
+            qParaConfigs.push({
               spacing: { after: 60 },
-              children: [new TextRun({ text: line, size: 21, font: 'Microsoft YaHei' })]
-            }));
+              children: [new TextRun({ text: prettifyLatex(line), size: 21, font: 'SimSun', color: '000000' })]
+            });
           }
         });
       }
 
-      const img = parseDataUrlImage(q.image);
+      const img = !embeddedInlineFig ? parseDataUrlImage(q.image) : null;
       if (img) {
-        children.push(new Paragraph({
+        qParaConfigs.push({
+          alignment: AlignmentType.CENTER,
           spacing: { before: 60, after: 120 },
-          children: [new ImageRun({ data: img.buffer, type: img.type, transformation: { width: 480, height: 220 } })]
-        }));
+          children: [new ImageRun({ data: img.buffer, type: img.type, transformation: fitWordImgSize(img, 550, 440) })]
+        });
       }
 
       if (opts.showAnswer) {
         if (q.answer && q.answer.trim()) {
-          children.push(new Paragraph({
+          qParaConfigs.push({
             spacing: { before: 80, after: 60 },
             children: [
               new TextRun({ text: '【参考答案】', bold: true, size: 20, color: '059669', font: 'Microsoft YaHei' }),
-              new TextRun({ text: q.answer.trim(), size: 20, color: '0F172A', font: 'Microsoft YaHei' })
+              new TextRun({ text: prettifyLatex(q.answer.trim()), size: 20, color: '0F172A', font: 'SimSun' })
             ]
-          }));
+          });
         }
         const ansImg = parseDataUrlImage(q.answer_image);
         if (ansImg) {
-          children.push(new Paragraph({
+          qParaConfigs.push({
+            alignment: AlignmentType.CENTER,
             spacing: { before: 40, after: 80 },
-            children: [new ImageRun({ data: ansImg.buffer, type: ansImg.type, transformation: { width: 420, height: 180 } })]
-          }));
+            children: [new ImageRun({ data: ansImg.buffer, type: ansImg.type, transformation: fitWordImgSize(ansImg, 480, 320) })]
+          });
         }
         if (q.analysis && q.analysis.trim()) {
-          children.push(new Paragraph({
+          qParaConfigs.push({
             spacing: { before: 40, after: 140 },
             children: [
               new TextRun({ text: '【题目理解】', bold: true, size: 19, color: '2563EB', font: 'Microsoft YaHei' }),
-              new TextRun({ text: q.analysis.trim(), size: 19, color: '334155', font: 'Microsoft YaHei' })
+              new TextRun({ text: prettifyLatex(q.analysis.trim()), size: 19, color: '334155', font: 'SimSun' })
             ]
-          }));
+          });
         }
       }
+
+      qParaConfigs.forEach((cfg, pIdx) => {
+        children.push(new Paragraph({
+          ...cfg,
+          keepLines: true,
+          keepNext: pIdx < qParaConfigs.length - 1
+        }));
+      });
     });
 
     const marginTwip = Math.round((Number(opts.margin) || 18) * 56.7);
@@ -927,7 +1114,7 @@ router.post('/export/docx', async (req, res) => {
     });
 
     const buffer = await Packer.toBuffer(doc);
-    const safeFileName = encodeURIComponent(`${(opts.fileName || opts.title || '试卷').replace(/[\\/:*?"<>|]/g, '_')}.docx`);
+    const safeFileName = encodeURIComponent(`${finalFile.replace(/[\\/:*?"<>|]/g, '_')}.docx`);
     res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document');
     res.setHeader('Content-Disposition', `attachment; filename*=UTF-8''${safeFileName}`);
     res.send(buffer);
