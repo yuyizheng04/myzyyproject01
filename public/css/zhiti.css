@@ -1,0 +1,581 @@
+/* ==================== 知题（ZhiTi）AI 智能题库集成样式 ==================== */
+:root {
+  --zt-primary: #c0562e;
+  --zt-accent: #ea580c;
+  --zt-soft: #fff5f0;
+  --zt-border: rgba(192, 86, 46, 0.28);
+}
+
+.nav-pill-zt.active {
+  background: linear-gradient(135deg, #c0562e, #ea580c);
+}
+
+/* 首页知题横幅卡片 */
+.zhiti-portal-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+  padding: 20px 26px;
+  margin-bottom: 24px;
+  border-radius: 22px;
+  background: linear-gradient(135deg, #ffffff 0%, #fff7f2 100%);
+  border: 1.5px solid var(--zt-border);
+  box-shadow: var(--shadow-md);
+  cursor: pointer;
+  transition: transform 0.25s ease, box-shadow 0.25s ease, border-color 0.25s ease;
+}
+
+.zhiti-portal-banner:hover {
+  transform: translateY(-4px);
+  box-shadow: var(--shadow-lg);
+  border-color: var(--zt-primary);
+}
+
+.zhiti-banner-info {
+  flex: 1;
+}
+
+.zhiti-banner-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: var(--zt-soft);
+  color: var(--zt-primary);
+  font-size: 11.5px;
+  font-weight: 800;
+  border: 1px solid var(--zt-border);
+  margin-bottom: 8px;
+}
+
+.zhiti-banner-title {
+  font-size: 21px;
+  font-weight: 900;
+  color: var(--text-primary);
+  margin-bottom: 4px;
+}
+
+.zhiti-banner-desc {
+  font-size: 13.5px;
+  color: var(--text-secondary);
+  margin-bottom: 12px;
+}
+
+.zhiti-banner-art {
+  width: 340px;
+  flex-shrink: 0;
+}
+
+.zhiti-banner-art svg {
+  width: 100%;
+  height: auto;
+  display: block;
+}
+
+/* 知题工作台外壳 */
+.zt-shell {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.zt-header-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 14px;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-lg);
+  padding: 16px 22px;
+  box-shadow: var(--shadow-sm);
+}
+
+.zt-subtabs {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  background: var(--bg-surface-soft);
+  padding: 5px;
+  border-radius: 14px;
+  border: 1px solid var(--border-subtle);
+}
+
+.zt-subtab {
+  border: none;
+  background: transparent;
+  padding: 8px 15px;
+  border-radius: 10px;
+  font-family: inherit;
+  font-size: 13.5px;
+  font-weight: 700;
+  color: var(--text-secondary);
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  transition: all 0.18s;
+}
+
+.zt-subtab:hover {
+  color: var(--text-primary);
+  background: rgba(15, 23, 42, 0.04);
+}
+
+.zt-subtab.active {
+  background: linear-gradient(135deg, #c0562e, #ea580c);
+  color: #fff;
+  box-shadow: 0 4px 12px rgba(192, 86, 46, 0.25);
+}
+
+.zt-badge-count {
+  background: rgba(255, 255, 255, 0.24);
+  padding: 1px 7px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-family: var(--font-mono);
+}
+
+.zt-subtab:not(.active) .zt-badge-count {
+  background: rgba(15, 23, 42, 0.08);
+  color: var(--text-secondary);
+}
+
+.btn-zt {
+  background: linear-gradient(135deg, #c0562e, #ea580c);
+  border-color: #c0562e;
+  color: #fff;
+}
+
+.btn-zt:hover {
+  filter: brightness(1.06);
+  background: linear-gradient(135deg, #b34b24, #d94e08);
+}
+
+.btn-danger-soft {
+  background: #fef2f2;
+  border-color: #fecaca;
+  color: #b91c1c;
+}
+
+.btn-danger-soft:hover {
+  background: #fee2e2;
+}
+
+.zt-card {
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-lg);
+  padding: 22px 24px;
+  box-shadow: var(--shadow-sm);
+}
+
+/* ==================== 1. 试卷导入 ==================== */
+.zt-import-grid {
+  display: grid;
+  grid-template-columns: 420px minmax(0, 1fr);
+  gap: 22px;
+  align-items: start;
+}
+
+.zt-dropzone {
+  border: 2px dashed rgba(192, 86, 46, 0.4);
+  border-radius: 16px;
+  background: var(--zt-soft);
+  padding: 32px 20px;
+  text-align: center;
+  cursor: pointer;
+  transition: all 0.2s;
+  margin-bottom: 16px;
+}
+
+.zt-dropzone:hover,
+.zt-dropzone.dragging {
+  border-color: var(--zt-primary);
+  background: #ffede4;
+}
+
+.zt-form-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+.zt-field {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.zt-field.full {
+  grid-column: 1 / -1;
+}
+
+.zt-field label {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--text-secondary);
+}
+
+.zt-field input,
+.zt-field select,
+.zt-field textarea {
+  padding: 9px 12px;
+  border-radius: 10px;
+  border: 1.5px solid var(--border-subtle);
+  font-family: inherit;
+  font-size: 13.5px;
+  color: var(--text-primary);
+  caret-color: #ea580c;
+  background: #fff;
+  outline: none;
+}
+
+.zt-field input:focus,
+.zt-field select:focus,
+.zt-field textarea:focus {
+  border-color: var(--zt-primary);
+  box-shadow: 0 0 0 3px rgba(192, 86, 46, 0.12);
+}
+
+.zt-paper-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 14px 16px;
+  border-radius: 12px;
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-surface-soft);
+  margin-bottom: 10px;
+}
+
+.zt-paper-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 5px;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+/* ==================== 2. 交互式 SVG 框选切题 ==================== */
+.zt-cut-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 330px;
+  gap: 20px;
+  align-items: start;
+}
+
+.zt-cut-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 12px 16px;
+  background: #0f172a;
+  color: #f8fafc;
+  border-radius: 14px 14px 0 0;
+}
+
+.zt-cut-viewport {
+  background: #1e293b;
+  border-radius: 0 0 14px 14px;
+  padding: 18px;
+  min-height: 540px;
+  max-height: 75vh;
+  overflow: auto;
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+}
+
+.zt-canvas-stage {
+  position: relative;
+  display: inline-block;
+  box-shadow: 0 14px 40px rgba(0, 0, 0, 0.45);
+  background: #fff;
+  user-select: none;
+}
+
+.zt-canvas-stage canvas,
+.zt-canvas-stage img.zt-page-img {
+  display: block;
+  max-width: none;
+}
+
+.zt-crop-svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='32' height='32' viewBox='0 0 32 32'%3E%3Cg stroke='%23ffffff' stroke-width='4' stroke-linecap='round'%3E%3Cline x1='16' y1='2' x2='16' y2='12'/%3E%3Cline x1='16' y1='20' x2='16' y2='30'/%3E%3Cline x1='2' y1='16' x2='12' y2='16'/%3E%3Cline x1='20' y1='16' x2='30' y2='16'/%3E%3C/g%3E%3Cg stroke='%23ef4444' stroke-width='2.2' stroke-linecap='round'%3E%3Cline x1='16' y1='2' x2='16' y2='12'/%3E%3Cline x1='16' y1='20' x2='16' y2='30'/%3E%3Cline x1='2' y1='16' x2='12' y2='16'/%3E%3Cline x1='20' y1='16' x2='30' y2='16'/%3E%3C/g%3E%3Ccircle cx='16' cy='16' r='2.5' fill='%232563eb' stroke='%23ffffff' stroke-width='1'/%3E%3C/svg%3E") 16 16, crosshair;
+  touch-action: none;
+}
+
+.zt-crop-svg.mode-answer {
+  cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='32' height='32' viewBox='0 0 32 32'%3E%3Cg stroke='%23ffffff' stroke-width='4' stroke-linecap='round'%3E%3Cline x1='16' y1='2' x2='16' y2='12'/%3E%3Cline x1='16' y1='20' x2='16' y2='30'/%3E%3Cline x1='2' y1='16' x2='12' y2='16'/%3E%3Cline x1='20' y1='16' x2='30' y2='16'/%3E%3C/g%3E%3Cg stroke='%2310b981' stroke-width='2.2' stroke-linecap='round'%3E%3Cline x1='16' y1='2' x2='16' y2='12'/%3E%3Cline x1='16' y1='20' x2='16' y2='30'/%3E%3Cline x1='2' y1='16' x2='12' y2='16'/%3E%3Cline x1='20' y1='16' x2='30' y2='16'/%3E%3C/g%3E%3Ccircle cx='16' cy='16' r='2.5' fill='%23059669' stroke='%23ffffff' stroke-width='1'/%3E%3C/svg%3E") 16 16, crosshair;
+}
+
+.zt-region-chip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 9px 11px;
+  border-radius: 9px;
+  background: var(--bg-surface-soft);
+  border: 1px solid var(--border-subtle);
+  font-size: 12.5px;
+  margin-bottom: 8px;
+}
+
+/* ==================== 3. 智能题库 ==================== */
+.zt-filter-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+  margin-bottom: 18px;
+  padding: 14px 16px;
+  background: var(--bg-surface-soft);
+  border-radius: 14px;
+  border: 1px solid var(--border-subtle);
+}
+
+.zt-filter-bar input,
+.zt-filter-bar select {
+  padding: 8px 11px;
+  border-radius: 9px;
+  border: 1px solid var(--border-strong);
+  background: #fff;
+  font-size: 13px;
+  color: var(--text-primary);
+  outline: none;
+}
+
+.zt-question-card {
+  background: #fff;
+  border: 1.5px solid var(--border-subtle);
+  border-radius: 16px;
+  padding: 18px 20px;
+  margin-bottom: 14px;
+  transition: border-color 0.18s, box-shadow 0.18s;
+}
+
+.zt-question-card.selected {
+  border-color: var(--zt-primary);
+  box-shadow: 0 0 0 3px rgba(192, 86, 46, 0.1);
+}
+
+.zt-q-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding-bottom: 12px;
+  margin-bottom: 12px;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.zt-q-badges {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+
+.zt-q-body {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.zt-q-text {
+  font-size: 14.5px;
+  line-height: 1.75;
+  color: var(--text-primary);
+  white-space: pre-wrap;
+}
+
+.zt-inline-code {
+  background: #f1f5f9;
+  padding: 1px 6px;
+  border-radius: 5px;
+  font-family: var(--font-mono);
+  font-size: 0.9em;
+  color: #0f172a;
+}
+
+.zt-md-code-wrap {
+  margin: 10px 0;
+  border-radius: 11px;
+  overflow: hidden;
+  border: 1px solid rgba(15, 23, 42, 0.14);
+  background: #0f172a;
+  white-space: normal;
+}
+
+.zt-md-code-header {
+  padding: 5px 12px;
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  font-weight: 800;
+  letter-spacing: 0.8px;
+  color: #94a3b8;
+  background: rgba(255, 255, 255, 0.05);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.zt-md-code {
+  margin: 0;
+  padding: 13px 16px;
+  overflow-x: auto;
+  font-family: var(--font-mono);
+  font-size: 13.5px;
+  line-height: 1.65;
+  color: #e2e8f0;
+  white-space: pre;
+  tab-size: 4;
+}
+
+.zt-md-h3 {
+  font-size: 15px;
+  font-weight: 800;
+  color: var(--text-primary);
+  margin: 8px 0 4px;
+}
+
+.zt-md-quote {
+  margin: 6px 0;
+  padding: 6px 12px;
+  border-left: 3px solid var(--zt-primary);
+  background: var(--zt-soft);
+  color: var(--zt-primary);
+  border-radius: 0 6px 6px 0;
+  font-size: 13px;
+}
+
+.zt-q-img-wrap {
+  background: #f8fafc;
+  border: 1px solid var(--border-subtle);
+  border-radius: 10px;
+  padding: 10px;
+  text-align: center;
+}
+
+.zt-q-img-wrap img {
+  max-width: 100%;
+  max-height: 320px;
+  border-radius: 6px;
+}
+
+.zt-q-answer-box {
+  background: #ecfdf5;
+  border-left: 4px solid var(--success);
+  padding: 11px 14px;
+  border-radius: 0 10px 10px 0;
+  font-size: 13.5px;
+  color: #064e3b;
+  white-space: pre-wrap;
+}
+
+.zt-q-analysis-box {
+  background: #eff6ff;
+  border-left: 4px solid var(--it-primary);
+  padding: 11px 14px;
+  border-radius: 0 10px 10px 0;
+  font-size: 13.5px;
+  color: #1e3a8a;
+  white-space: pre-wrap;
+}
+
+.zt-kp-tag {
+  display: inline-block;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: var(--zt-soft);
+  color: var(--zt-primary);
+  border: 1px solid var(--zt-border);
+  font-size: 11.5px;
+  font-weight: 700;
+}
+
+.zt-q-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px dashed var(--border-subtle);
+}
+
+/* ==================== 4. 组卷导出 ==================== */
+.zt-export-grid {
+  display: grid;
+  grid-template-columns: 360px minmax(0, 1fr);
+  gap: 22px;
+  align-items: start;
+}
+
+.zt-export-btns {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin-top: 14px;
+}
+
+/* ==================== 5. 模态弹窗 ==================== */
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 160;
+  background: rgba(15, 23, 42, 0.58);
+  backdrop-filter: blur(4px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+}
+
+.modal-card {
+  width: 100%;
+  max-width: 780px;
+  max-height: 90vh;
+  overflow-y: auto;
+  background: #fff;
+  border-radius: 18px;
+  padding: 24px 26px;
+  box-shadow: var(--shadow-lg);
+}
+
+.modal-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 16px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+@media (max-width: 1040px) {
+  .zhiti-portal-banner {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+  .zhiti-banner-art {
+    width: 100%;
+  }
+  .zt-import-grid,
+  .zt-cut-layout,
+  .zt-export-grid {
+    grid-template-columns: 1fr;
+  }
+}

@@ -1,0 +1,26 @@
+{
+  "name": "zhejiang-hs-tech-lab",
+  "version": "1.0.0",
+  "description": "浙江高中技术选考交互式原理动画学习平台（信息技术 & 通用技术）",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node --watch server.js",
+    "seed": "node db/seed.js"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "dependencies": {
+    "better-sqlite3": "^11.8.1",
+    "docx": "^9.16.2",
+    "docx-preview": "^0.4.1",
+    "express": "^4.21.2",
+    "jszip": "^3.10.2",
+    "katex": "^0.19.1",
+    "multer": "^2.5.0",
+    "pdf-lib": "^1.17.1",
+    "pdfjs-dist": "^5.4.624",
+    "pptxgenjs": "^4.0.1"
+  }
+}

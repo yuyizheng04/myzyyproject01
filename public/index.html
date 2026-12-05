@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>郑老师的技术课 · 浙江高中技术原理动画 &amp; 智能题库</title>
+  <link rel="stylesheet" href="/vendor/katex/katex.min.css" />
+  <link rel="stylesheet" href="/css/style.css" />
+  <link rel="stylesheet" href="/css/zhiti.css" />
+</head>
+<body>
+  <!-- 代码绘制的动态 SVG 工程蓝图背景层 -->
+  <div id="bg-svg-layer" class="bg-svg-layer" aria-hidden="true"></div>
+
+  <!-- 顶部导航栏 -->
+  <header class="topbar">
+    <div class="topbar-left">
+      <a href="/" class="brand" id="brand-home">
+        <span id="brand-logo-svg" class="brand-logo"></span>
+        <div class="brand-text">
+          <span class="brand-title">郑老师的技术课</span>
+          <span class="brand-sub">ZHENG'S TECH CLASS · SVG LAB</span>
+        </div>
+      </a>
+      <nav class="top-nav" id="top-nav">
+        <button class="nav-pill" data-route="home">双学科入口</button>
+        <button class="nav-pill nav-pill-it" data-route="it">信息技术</button>
+        <button class="nav-pill nav-pill-gt" data-route="gt">通用技术</button>
+        <button class="nav-pill nav-pill-zt" data-route="bank">题库</button>
+      </nav>
+    </div>
+
+    <div class="topbar-right">
+      <div class="search-box">
+        <span id="search-icon-svg" class="search-icon"></span>
+        <input id="global-search" type="text" placeholder="搜索知识点：切片、链表、锯割、三极管..." autocomplete="off" />
+        <div id="search-dropdown" class="search-dropdown hidden"></div>
+      </div>
+    </div>
+  </header>
+
+  <!-- 主视图容器 -->
+  <main id="app-root" class="app-root">
+    <!-- 由 app.js 动态渲染双入口首页、学科实验室或知题智能题库 -->
+  </main>
+
+  <!-- 通用弹窗容器（知题编辑题干/试卷元数据） -->
+  <div id="modal-root" class="modal-backdrop hidden"></div>
+
+  <!-- Toast 通知 -->
+  <div id="toast" class="toast hidden"></div>
+
+  <!-- 离线本地库（KaTeX / JSZip / docx-preview / pdf-lib / PptxGenJS） -->
+  <script src="/vendor/katex/katex.min.js"></script>
+  <script src="/vendor/jszip/jszip.min.js"></script>
+  <script src="/vendor/docx-preview/docx-preview.min.js"></script>
+  <script src="/vendor/pdf-lib/pdf-lib.min.js"></script>
+  <script src="/vendor/pptxgenjs/pptxgen.bundle.js"></script>
+
+  <script src="/js/svg-utils.js"></script>
+  <script src="/js/animations/it-animations.js"></script>
+  <script src="/js/animations/gt-animations.js"></script>
+  <script src="/js/zhiti-export.js"></script>
+  <script src="/js/zhiti-app.js"></script>
+  <script src="/js/app.js"></script>
+</body>
+</html>

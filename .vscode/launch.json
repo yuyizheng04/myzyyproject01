@@ -1,0 +1,16 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "调试后端服务 (server.js)",
+      "type": "node",
+      "request": "launch",
+      "program": "${workspaceFolder}/server.js",
+      "console": "integratedTerminal",
+      "env": {
+        "PORT": "3000"
+      },
+      "skipFiles": ["<node_internals>/**"]
+    }
+  ]
+}
