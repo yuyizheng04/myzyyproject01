@@ -18,9 +18,13 @@ const PORT = process.env.PORT || 3000;
 app.use(express.json({ limit: '50mb' }));
 app.use(express.static(path.join(__dirname, 'public')));
 
-// 离线挂载知题所需前端库（KaTeX / PDF.js / docx-preview / JSZip / pdf-lib / PptxGenJS）
+// 离线挂载知题所需前端库（KaTeX / PDF.js + WASM/CMap/字体 / docx-preview / JSZip / pdf-lib / PptxGenJS）
 app.use('/vendor/katex', express.static(path.join(__dirname, 'node_modules/katex/dist')));
 app.use('/vendor/pdfjs', express.static(path.join(__dirname, 'node_modules/pdfjs-dist/build')));
+app.use('/vendor/pdfjs-wasm', express.static(path.join(__dirname, 'node_modules/pdfjs-dist/wasm')));
+app.use('/vendor/pdfjs-cmaps', express.static(path.join(__dirname, 'node_modules/pdfjs-dist/cmaps')));
+app.use('/vendor/pdfjs-fonts', express.static(path.join(__dirname, 'node_modules/pdfjs-dist/standard_fonts')));
+app.use('/vendor/pdfjs-iccs', express.static(path.join(__dirname, 'node_modules/pdfjs-dist/iccs')));
 app.use('/vendor/docx-preview', express.static(path.join(__dirname, 'node_modules/docx-preview/dist')));
 app.use('/vendor/jszip', express.static(path.join(__dirname, 'node_modules/jszip/dist')));
 app.use('/vendor/pdf-lib', express.static(path.join(__dirname, 'node_modules/pdf-lib/dist')));

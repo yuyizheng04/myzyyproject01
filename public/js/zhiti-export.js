@@ -10,14 +10,15 @@
       .replace(/"/g, '&quot;');
   }
 
-  /** 将包含 Markdown 代码块（```python）、粗体/引用与 $...$ / $$...$$ 公式的文本安全渲染为 HTML */
-  function renderMathHtml(text) {
+  /** 将包含 Markdown 代码块（```python）、内嵌图示（![图示](bbox:x,y,w,h)）、粗体/引用与 $...$ / $$...$$ 公式的文本安全渲染为 HTML */
+  function renderMathHtml(text, opts = {}) {
     if (!text) return '';
     const codeBlocks = [];
+    const figureBlocks = [];
     const tokens = [];
     let src = String(text).replace(/\r\n/g, '\n');
 
-    // 0. 优先提取 Markdown 围栏代码块（严格保留原始缩进，避免被公式/换行解析破坏）
+    // 0. 优先提取 Markdown 围栏代码块（严格保留原始缩进）
     src = src.replace(/```([a-zA-Z0-9_-]*)\n([\s\S]*?)```/g, (_, lang, code) => {
       const idx = codeBlocks.length;
       codeBlocks.push({
@@ -25,6 +26,18 @@
         code: code.replace(/\n$/, '')
       });
       return `\n@@CODE_BLOCK_${idx}@@\n`;
+    });
+
+    // 0.5 提取内嵌插图 ![alt](bbox:x,y,w,h) 或旧版占位符 > [图示] / [图示]
+    src = src.replace(/!\[([^\]]*)\]\(bbox:([0-9.]+)\s*,\s*([0-9.]+)\s*,\s*([0-9.]+)\s*,\s*([0-9.]+)\)/g, (_, alt, x, y, w, h) => {
+      const idx = figureBlocks.length;
+      figureBlocks.push({ alt: alt || '图示', bbox: [Number(x), Number(y), Number(w), Number(h)] });
+      return `\n@@FIG_BLOCK_${idx}@@\n`;
+    });
+    src = src.replace(/^(?:>\s*)?\[图示\]\s*$/gm, () => {
+      const idx = figureBlocks.length;
+      figureBlocks.push({ alt: '图示', bbox: null });
+      return `\n@@FIG_BLOCK_${idx}@@\n`;
     });
 
     // 1. 提取独立公式 $$...$$
@@ -41,7 +54,7 @@
       return `@@MATH_TOKEN_${idx}@@`;
     });
 
-    // 3. 转义普通文本并渲染常用 Markdown 语法（行内代码、加粗、引用、标题）
+    // 3. 转义普通文本并渲染常用 Markdown 语法
     let html = escapeHtml(src)
       .replace(/`([^`]+)`/g, '<code class="zt-inline-code">$1</code>')
       .replace(/\*\*([^*\n]+)\*\*/g, '<strong>$1</strong>')
@@ -64,14 +77,65 @@
       return tok.display ? `$$${escapeHtml(tok.expr)}$$` : `$${escapeHtml(tok.expr)}$`;
     });
 
-    // 5. 还原 Markdown 围栏代码块（保留完整缩进）
+    // 5. 还原 Markdown 围栏代码块
     html = html.replace(/\n?@@CODE_BLOCK_(\d+)@@\n?/g, (_, idxStr) => {
       const blk = codeBlocks[Number(idxStr)];
       if (!blk) return '';
       return `<div class="zt-md-code-wrap"><div class="zt-md-code-header">${escapeHtml(blk.lang.toUpperCase())}</div><pre class="zt-md-code"><code>${escapeHtml(blk.code)}</code></pre></div>`;
     });
 
+    // 6. 还原内嵌图示插槽（由 hydrateInlineFigures 从原图实时裁剪填充）
+    const qidAttr = opts.questionId ? ` data-fig-qid="${opts.questionId}"` : '';
+    html = html.replace(/\n?@@FIG_BLOCK_(\d+)@@\n?/g, (_, idxStr) => {
+      const fig = figureBlocks[Number(idxStr)];
+      if (!fig) return '';
+      if (fig.bbox && fig.bbox.every(n => Number.isFinite(n)) && fig.bbox[2] > 0 && fig.bbox[3] > 0) {
+        const bboxStr = fig.bbox.map(n => n.toFixed(4)).join(',');
+        return `<div class="zt-fig-box"${qidAttr} data-fig-idx="${idxStr}" data-bbox="${bboxStr}"><img class="zt-fig-img" alt="${escapeHtml(fig.alt)}" /><div class="zt-fig-actions"><span class="zt-fig-cap">${escapeHtml(fig.alt)}</span>${opts.questionId ? `<button type="button" class="btn zt-fig-pick-btn" data-pick-fig-qid="${opts.questionId}" data-pick-fig-idx="${idxStr}">✂ 调整裁剪框</button>` : ''}</div></div>`;
+      }
+      return `<div class="zt-fig-placeholder"${qidAttr} data-fig-idx="${idxStr}"><span>🖼 [${escapeHtml(fig.alt)}] 未指定裁剪区域</span>${opts.questionId ? `<button type="button" class="btn btn-zt zt-fig-pick-btn" data-pick-fig-qid="${opts.questionId}" data-pick-fig-idx="${idxStr}">✂ 从原图框选插图</button>` : ''}</div>`;
+    });
+
     return html;
+  }
+
+  /** 根据归一化 bbox [x,y,w,h] 从原图 dataURL 裁剪出高清插图 dataURL */
+  async function cropFigureFromImage(srcDataUrl, bbox) {
+    const img = await loadImg(srcDataUrl);
+    const iw = img.naturalWidth, ih = img.naturalHeight;
+    if (!iw || !ih) return '';
+    // 兼容部分模型输出 0~1000 归一化坐标
+    let [x, y, w, h] = bbox.map(Number);
+    if (x > 1.5 || y > 1.5 || w > 1.5 || h > 1.5) {
+      x /= 1000; y /= 1000; w /= 1000; h /= 1000;
+    }
+    const pad = 0.012;
+    const sx = Math.max(0, Math.floor((x - pad) * iw));
+    const sy = Math.max(0, Math.floor((y - pad) * ih));
+    const sw = Math.min(iw - sx, Math.max(16, Math.ceil((w + pad * 2) * iw)));
+    const sh = Math.min(ih - sy, Math.max(16, Math.ceil((h + pad * 2) * ih)));
+    const c = document.createElement('canvas');
+    c.width = sw;
+    c.height = sh;
+    c.getContext('2d').drawImage(img, sx, sy, sw, sh, 0, 0, sw, sh);
+    return c.toDataURL('image/png');
+  }
+
+  /** 批量将容器内带 data-bbox 的图示槽位裁剪并渲染为真实图片 */
+  async function hydrateInlineFigures(container, getImageByQid) {
+    if (!container) return;
+    const boxes = container.querySelectorAll('.zt-fig-box[data-bbox]');
+    for (const box of boxes) {
+      const qid = Number(box.dataset.figQid);
+      const src = typeof getImageByQid === 'function' ? getImageByQid(qid) : getImageByQid;
+      const bbox = (box.dataset.bbox || '').split(',').map(Number);
+      const imgEl = box.querySelector('img.zt-fig-img');
+      if (!src || !imgEl || bbox.length !== 4) continue;
+      try {
+        const cropped = await cropFigureFromImage(src, bbox);
+        if (cropped) imgEl.src = cropped;
+      } catch (_) {}
+    }
   }
 
   function sanitizeName(name) {
@@ -420,6 +484,8 @@
 
   global.ZhiTiExport = {
     renderMathHtml,
+    cropFigureFromImage,
+    hydrateInlineFigures,
     exportWordDocx,
     exportPdf,
     exportPptx,

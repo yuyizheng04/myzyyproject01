@@ -5,10 +5,10 @@
  */
 (function (global) {
   const { el, txt, iconMarkup } = global.SVGKit;
-  const { renderMathHtml, exportWordDocx, exportPdf, exportPptx, exportZip } = global.ZhiTiExport;
+  const { renderMathHtml, hydrateInlineFigures, exportWordDocx, exportPdf, exportPptx, exportZip } = global.ZhiTiExport;
 
   const GRADES = ['高一', '高二', '高三', '七年级', '八年级', '九年级'];
-  const SUBJECTS = ['信息技术', '通用技术', '数学', '物理', '化学', '其他'];
+  const SUBJECTS = ['技术', '信息技术', '通用技术', '其他'];
   const QUESTION_TYPES = ['单选题', '多选题', '填空题', '判断题', '解答题', '计算题', '实验题', '其他'];
   const DIFF_LABELS = { 1: '1★ 很容易', 2: '2★ 较容易', 3: '3★ 中等', 4: '4★ 较难', 5: '5★ 很难' };
   const PROVIDER_PRESETS = {
@@ -24,6 +24,18 @@
     mod.GlobalWorkerOptions.workerSrc = '/vendor/pdfjs/pdf.worker.min.mjs';
     pdfjsLibCache = mod;
     return mod;
+  }
+
+  function pdfDocParams(src) {
+    const base = typeof src === 'string' ? { url: src } : { data: src };
+    return {
+      ...base,
+      wasmUrl: '/vendor/pdfjs-wasm/',
+      cMapUrl: '/vendor/pdfjs-cmaps/',
+      cMapPacked: true,
+      standardFontDataUrl: '/vendor/pdfjs-fonts/',
+      iccUrl: '/vendor/pdfjs-iccs/'
+    };
   }
 
   function esc(str) {
@@ -42,6 +54,7 @@
     settings: null,
     stats: null,
     selectedIds: [], // 组卷导出篮题目 ID 列表（保序）
+    exportCheckedIds: [], // 组卷篮内勾选用于批量移出的题目 ID
     filters: {
       q: '',
       subject: '全部',
@@ -272,7 +285,7 @@
           hint.innerHTML += ' · 正在解析 PDF 页数...';
           const pdfjs = await getPdfJs();
           const buf = await file.arrayBuffer();
-          const doc = await pdfjs.getDocument({ data: buf }).promise;
+          const doc = await pdfjs.getDocument(pdfDocParams(buf)).promise;
           detectedPages = doc.numPages;
           pagesIn.value = String(detectedPages);
           hint.innerHTML = `<strong style="color:#059669;">✓ 已解析 PDF：${esc(file.name)}（共 ${detectedPages} 页）</strong>`;
@@ -392,6 +405,22 @@
               <svg id="zt-crop-svg" class="zt-crop-svg"></svg>
             </div>
           </div>
+
+          <div class="zt-cut-bottombar">
+            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+              <button class="btn btn-ghost-dark" id="zt-first-pg-b" ${zt.cutPage <= 1 ? 'disabled' : ''}>⏮ 首页</button>
+              <button class="btn btn-ghost-dark" id="zt-prev-pg-b" ${zt.cutPage <= 1 ? 'disabled' : ''}>◀ 上一页</button>
+              <span style="display:inline-flex;align-items:center;gap:6px;font-family:var(--font-mono);font-size:12.5px;">
+                第 <input type="number" id="zt-pg-jump" class="zt-page-jump-input" min="1" max="${activePaper.page_count}" value="${zt.cutPage}" /> / <span id="zt-pg-total-b">${activePaper.page_count}</span> 页
+              </span>
+              <button class="btn btn-ghost-dark" id="zt-jump-btn">跳转</button>
+              <button class="btn btn-ghost-dark" id="zt-next-pg-b" ${zt.cutPage >= activePaper.page_count ? 'disabled' : ''}>下一页 ▶</button>
+              <button class="btn btn-ghost-dark" id="zt-last-pg-b" ${zt.cutPage >= activePaper.page_count ? 'disabled' : ''}>末页 ⏭</button>
+            </div>
+            <div style="display:flex;align-items:center;gap:6px;">
+              <button class="btn btn-ghost-dark" id="zt-scroll-top-b">↑ 回到页首</button>
+            </div>
+          </div>
         </div>
 
         <aside class="zt-card">
@@ -455,11 +484,26 @@
     document.getElementById('zt-mode-a').addEventListener('click', () => { zt.cutMode = 'answer'; zt.cutPendingRegions = []; renderShell(); });
     document.getElementById('zt-zoom-in').addEventListener('click', () => { zt.cutZoom = Math.min(2.2, +(zt.cutZoom + 0.2).toFixed(2)); renderShell(); });
     document.getElementById('zt-zoom-out').addEventListener('click', () => { zt.cutZoom = Math.max(0.7, +(zt.cutZoom - 0.2).toFixed(2)); renderShell(); });
-    document.getElementById('zt-prev-pg').addEventListener('click', () => {
-      if (zt.cutPage > 1) { zt.cutPage--; renderShell(); }
-    });
-    document.getElementById('zt-next-pg').addEventListener('click', () => {
-      if (zt.cutPage < zt.cutTotalPages) { zt.cutPage++; renderShell(); }
+    const goToPage = (target) => {
+      const maxP = Math.max(1, zt.cutTotalPages || activePaper.page_count || 1);
+      const next = Math.max(1, Math.min(maxP, Math.floor(Number(target) || 1)));
+      if (next !== zt.cutPage) {
+        zt.cutPage = next;
+        renderShell();
+      }
+    };
+    document.getElementById('zt-prev-pg').addEventListener('click', () => goToPage(zt.cutPage - 1));
+    document.getElementById('zt-next-pg').addEventListener('click', () => goToPage(zt.cutPage + 1));
+    document.getElementById('zt-first-pg-b').addEventListener('click', () => goToPage(1));
+    document.getElementById('zt-prev-pg-b').addEventListener('click', () => goToPage(zt.cutPage - 1));
+    document.getElementById('zt-next-pg-b').addEventListener('click', () => goToPage(zt.cutPage + 1));
+    document.getElementById('zt-last-pg-b').addEventListener('click', () => goToPage(zt.cutTotalPages || activePaper.page_count));
+    const jumpIn = document.getElementById('zt-pg-jump');
+    document.getElementById('zt-jump-btn').addEventListener('click', () => goToPage(jumpIn.value));
+    jumpIn.addEventListener('keydown', (e) => { if (e.key === 'Enter') goToPage(jumpIn.value); });
+    document.getElementById('zt-scroll-top-b').addEventListener('click', () => {
+      const vp = document.getElementById('zt-cut-viewport');
+      if (vp) vp.scrollTo({ top: 0, behavior: 'smooth' });
     });
     document.getElementById('zt-clear-cut').addEventListener('click', () => { zt.cutPendingRegions = []; renderShell(); });
     elRoot.querySelectorAll('[data-rm-reg]').forEach(btn => {
@@ -553,13 +597,17 @@
       if (paper.source_type === 'pdf') {
         const pdfjs = await getPdfJs();
         if (!zt.cutPdfDoc || zt.cutPdfDoc._paperId !== paper.id) {
-          const doc = await pdfjs.getDocument(fileUrl).promise;
+          const doc = await pdfjs.getDocument(pdfDocParams(fileUrl)).promise;
           doc._paperId = paper.id;
           zt.cutPdfDoc = doc;
         }
         zt.cutTotalPages = zt.cutPdfDoc.numPages;
         zt.cutPage = Math.min(zt.cutPage, zt.cutTotalPages);
         if (pgInd) pgInd.textContent = `第 ${zt.cutPage} / ${zt.cutTotalPages} 页`;
+        const pgJump = document.getElementById('zt-pg-jump');
+        const pgTotalB = document.getElementById('zt-pg-total-b');
+        if (pgJump) { pgJump.max = String(zt.cutTotalPages); pgJump.value = String(zt.cutPage); }
+        if (pgTotalB) pgTotalB.textContent = String(zt.cutTotalPages);
 
         const page = await zt.cutPdfDoc.getPage(zt.cutPage);
         const viewport = page.getViewport({ scale: zt.cutZoom });
@@ -781,16 +829,21 @@
                 </div>
 
                 <div class="zt-q-body">
-                  ${q.text ? `<div class="zt-q-text">${renderMathHtml(q.text)}</div>` : `<div style="font-size:12.5px;color:#d97706;">（尚未识别文字，可点击下方「AI 识题」转为可编辑文字与 LaTeX 公式）</div>`}
-                  ${q.image ? `<div class="zt-q-img-wrap"><img src="${q.image}" alt="题目原图" /></div>` : ''}
+                  ${q.text ? `<div class="zt-q-text">${renderMathHtml(q.text, { questionId: q.id })}</div>` : `<div style="font-size:12.5px;color:#d97706;">（尚未识别文字，可点击下方「AI 识题」转为可编辑文字与 LaTeX 公式）</div>`}
+                  ${q.image ? (/!\[[^\]]*\]\(bbox:/.test(q.text || '')
+                    ? `<details class="zt-orig-details"><summary>查看题目原始整图（备查）</summary><div class="zt-q-img-wrap" style="margin-top:6px;"><img src="${q.image}" alt="题目原图" /></div></details>`
+                    : `<div class="zt-q-img-wrap"><img src="${q.image}" alt="题目原图" /></div>`) : ''}
                   ${q.answer ? `<div class="zt-q-answer-box"><strong>参考答案：</strong>${renderMathHtml(q.answer)}</div>` : ''}
-                  ${q.answer_image ? `<div class="zt-q-img-wrap"><div style="font-size:11.5px;color:#059669;margin-bottom:4px;">参考答案原图：</div><img src="${q.answer_image}" alt="答案原图" /></div>` : ''}
-                  ${q.analysis ? `<div class="zt-q-analysis-box"><strong>AI 题目理解：</strong>\n${renderMathHtml(q.analysis)}</div>` : ''}
+                  ${q.answer_image ? (q.answer
+                    ? `<details class="zt-orig-details"><summary>查看参考答案截图（备查）</summary><div class="zt-q-img-wrap" style="margin-top:6px;"><img src="${q.answer_image}" alt="答案原图" /></div></details>`
+                    : `<div class="zt-q-img-wrap"><div style="font-size:11.5px;color:#059669;margin-bottom:4px;">参考答案截图：</div><img src="${q.answer_image}" alt="答案原图" /></div>`) : ''}
+                  ${q.analysis ? `<div class="zt-q-analysis-box"><strong>解析 / 题目理解：</strong>\n${renderMathHtml(q.analysis)}</div>` : ''}
                 </div>
 
                 <div class="zt-q-actions">
                   ${q.image ? `<button class="btn" data-ai-rec="${q.id}" style="padding:5px 11px;font-size:12px;">${iconMarkup('sparkles')} AI 识题</button>` : ''}
-                  ${q.answer_image ? `<button class="btn" data-ai-rec-ans="${q.id}" style="padding:5px 11px;font-size:12px;">${iconMarkup('sparkles')} AI 识答案图</button>` : ''}
+                  <button class="btn btn-zt" data-import-ans="${q.id}" style="padding:5px 11px;font-size:12px;">${iconMarkup('upload', '#fff')} 导入答案截图</button>
+                  ${q.answer_image ? `<button class="btn" data-ai-rec-ans="${q.id}" style="padding:5px 11px;font-size:12px;">${iconMarkup('sparkles')} 重新提取答案解析</button>` : ''}
                   <button class="btn" data-ai-gen-ans="${q.id}" style="padding:5px 11px;font-size:12px;">${iconMarkup('sparkles')} AI 生成答案</button>
                   <button class="btn" data-ai-kp="${q.id}" style="padding:5px 11px;font-size:12px;">${iconMarkup('sparkles')} AI 推荐知识点</button>
                   <button class="btn" data-ai-ana="${q.id}" style="padding:5px 11px;font-size:12px;">${iconMarkup('sparkles')} AI 题目理解</button>
@@ -895,8 +948,14 @@
     elRoot.querySelectorAll('[data-ai-rec]').forEach(btn => {
       btn.addEventListener('click', () => runAiAction(btn, '/api/zhiti/ai/recognize-question', { questionId: Number(btn.dataset.aiRec) }, '✓ AI 识题完成（已转为可编辑文字+LaTeX）'));
     });
+    elRoot.querySelectorAll('[data-import-ans]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const q = zt.questions.find(x => x.id === Number(btn.dataset.importAns));
+        if (q) openImportAnswerModal(q);
+      });
+    });
     elRoot.querySelectorAll('[data-ai-rec-ans]').forEach(btn => {
-      btn.addEventListener('click', () => runAiAction(btn, '/api/zhiti/ai/recognize-answer', { questionId: Number(btn.dataset.aiRecAns) }, '✓ 参考答案图识别完成'));
+      btn.addEventListener('click', () => runAiAction(btn, '/api/zhiti/ai/recognize-answer', { questionId: Number(btn.dataset.aiRecAns) }, '✓ 已从答案截图提取参考答案与解析'));
     });
     elRoot.querySelectorAll('[data-ai-gen-ans]').forEach(btn => {
       btn.addEventListener('click', () => runAiAction(btn, '/api/zhiti/ai/generate-answer', { questionId: Number(btn.dataset.aiGenAns) }, '✓ AI 参考答案已生成'));
@@ -925,6 +984,292 @@
         toastFn('题目已删除');
         renderShell();
       });
+    });
+
+    // 异步裁剪并渲染所有内嵌图示 ![图示](bbox:x,y,w,h)
+    const qImgMap = new Map(zt.questions.map(q => [q.id, q.image]));
+    hydrateInlineFigures(elRoot, qid => qImgMap.get(qid) || '');
+
+    // 绑定「从原图框选插图 / 调整裁剪框」按钮
+    elRoot.querySelectorAll('.zt-fig-pick-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const qid = Number(btn.dataset.pickFigQid);
+        const figIdx = Number(btn.dataset.pickFigIdx);
+        const q = zt.questions.find(x => x.id === qid);
+        if (q) openFigureCropModal(q, figIdx);
+      });
+    });
+  }
+
+  /** 导入参考答案截图弹窗：支持 Ctrl+V 粘贴截图 / 拖拽 / 选择文件，并一键 AI 提取答案与解析 */
+  function openImportAnswerModal(question) {
+    const modalRoot = document.getElementById('modal-root');
+    modalRoot.classList.remove('hidden');
+    let imgDataUrl = question.answer_image || '';
+
+    modalRoot.innerHTML = `
+      <div class="modal-card" style="max-width:740px;">
+        <div class="modal-header">
+          <div>
+            <h3 style="font-size:16.5px;font-weight:900;">导入参考答案截图（题目 #${question.id}）</h3>
+            <div style="font-size:12px;color:var(--text-muted);margin-top:2px;">支持直接按 <strong>Ctrl + V 粘贴剪贴板截图</strong>、拖拽或点击上传图片，AI 自动拆分提取「参考答案」与「解析」</div>
+          </div>
+          <button class="btn" id="ans-modal-close" style="padding:5px 12px;">关闭</button>
+        </div>
+
+        <div class="zt-dropzone" id="ans-dropzone" style="padding:24px 18px;margin-bottom:14px;">
+          <input type="file" id="ans-file-input" accept="image/*" style="display:none;" />
+          <div style="font-size:14.5px;font-weight:800;color:var(--zt-primary);margin-bottom:4px;">
+            按 Ctrl + V 粘贴答案截图 / 拖拽图片至此 / 点击选择图片
+          </div>
+          <div style="font-size:12px;color:var(--text-muted);">
+            支持微信截图、QQ 截图、Win+Shift+S 截图以及 PNG / JPG / WebP 格式
+          </div>
+        </div>
+
+        <div id="ans-preview-wrap" style="${imgDataUrl ? '' : 'display:none;'}background:#f8fafc;border:1px solid var(--border-subtle);border-radius:12px;padding:12px;text-align:center;margin-bottom:16px;max-height:320px;overflow:auto;">
+          <img id="ans-preview-img" src="${imgDataUrl}" alt="答案截图预览" style="max-width:100%;max-height:280px;border-radius:6px;" />
+        </div>
+
+        <div style="display:flex;justify-content:flex-end;gap:10px;flex-wrap:wrap;">
+          <button class="btn" id="ans-modal-cancel">取消</button>
+          <button class="btn" id="ans-save-only" ${imgDataUrl ? '' : 'disabled'}>仅保存答案截图</button>
+          <button class="btn btn-zt" id="ans-extract-btn" ${imgDataUrl ? '' : 'disabled'}>${iconMarkup('sparkles', '#fff')} 上传并 AI 提取答案与解析</button>
+        </div>
+      </div>
+    `;
+
+    const dropzone = document.getElementById('ans-dropzone');
+    const fileInput = document.getElementById('ans-file-input');
+    const previewWrap = document.getElementById('ans-preview-wrap');
+    const previewImg = document.getElementById('ans-preview-img');
+    const saveOnlyBtn = document.getElementById('ans-save-only');
+    const extractBtn = document.getElementById('ans-extract-btn');
+
+    function setImageData(dataUrl) {
+      imgDataUrl = dataUrl;
+      previewImg.src = dataUrl;
+      previewWrap.style.display = 'block';
+      saveOnlyBtn.disabled = false;
+      extractBtn.disabled = false;
+    }
+
+    function readImageFile(file) {
+      if (!file || !file.type.startsWith('image/')) {
+        toastFn('请上传或粘贴图片格式的文件');
+        return;
+      }
+      const reader = new FileReader();
+      reader.onload = () => setImageData(String(reader.result || ''));
+      reader.readAsDataURL(file);
+    }
+
+    const onPaste = (e) => {
+      const items = (e.clipboardData && e.clipboardData.items) || [];
+      for (const item of items) {
+        if (item.type && item.type.startsWith('image/')) {
+          e.preventDefault();
+          readImageFile(item.getAsFile());
+          toastFn('✓ 已粘贴剪贴板截图');
+          return;
+        }
+      }
+    };
+    window.addEventListener('paste', onPaste);
+
+    const close = () => {
+      window.removeEventListener('paste', onPaste);
+      modalRoot.classList.add('hidden');
+    };
+
+    document.getElementById('ans-modal-close').addEventListener('click', close);
+    document.getElementById('ans-modal-cancel').addEventListener('click', close);
+    dropzone.addEventListener('click', () => fileInput.click());
+    fileInput.addEventListener('change', () => { if (fileInput.files[0]) readImageFile(fileInput.files[0]); });
+    dropzone.addEventListener('dragover', (e) => { e.preventDefault(); dropzone.classList.add('dragging'); });
+    dropzone.addEventListener('dragleave', () => dropzone.classList.remove('dragging'));
+    dropzone.addEventListener('drop', (e) => {
+      e.preventDefault();
+      dropzone.classList.remove('dragging');
+      if (e.dataTransfer.files[0]) readImageFile(e.dataTransfer.files[0]);
+    });
+
+    saveOnlyBtn.addEventListener('click', async () => {
+      if (!imgDataUrl) return;
+      saveOnlyBtn.disabled = true;
+      try {
+        await api(`/api/zhiti/questions/${question.id}`, {
+          method: 'PATCH',
+          body: JSON.stringify({ answer_image: imgDataUrl })
+        });
+        close();
+        await refreshCoreData();
+        toastFn(`✓ 已保存题目 #${question.id} 的参考答案截图`);
+        renderShell();
+      } catch (err) {
+        saveOnlyBtn.disabled = false;
+        toastFn(err.message);
+      }
+    });
+
+    extractBtn.addEventListener('click', async () => {
+      if (!imgDataUrl) return;
+      extractBtn.disabled = true;
+      saveOnlyBtn.disabled = true;
+      extractBtn.textContent = 'AI 正在识别提取答案与解析...';
+      try {
+        const res = await api('/api/zhiti/ai/recognize-answer', {
+          method: 'POST',
+          body: JSON.stringify({ questionId: question.id, answerImage: imgDataUrl })
+        });
+        close();
+        await refreshCoreData();
+        toastFn(res.analysis ? '✓ 已成功提取「参考答案」与「解析」并保存！' : '✓ 已成功提取「参考答案」并保存！');
+        renderShell();
+      } catch (err) {
+        extractBtn.disabled = false;
+        saveOnlyBtn.disabled = false;
+        extractBtn.innerHTML = `${iconMarkup('sparkles', '#fff')} 上传并 AI 提取答案与解析`;
+        toastFn(err.message);
+      }
+    });
+  }
+
+  /** 交互式 SVG 插图框选弹窗：从原图框选电路图/结构图并写回 ![图示](bbox:x,y,w,h) */
+  function openFigureCropModal(question, figIndex) {
+    if (!question.image) {
+      toastFn('该题目没有原始切图，无法裁剪插图');
+      return;
+    }
+    const modalRoot = document.getElementById('modal-root');
+    modalRoot.classList.remove('hidden');
+    modalRoot.innerHTML = `
+      <div class="modal-card" style="max-width:860px;">
+        <div class="modal-header">
+          <div>
+            <h3 style="font-size:16.5px;font-weight:900;">从原图框选内嵌图示（题目 #${question.id}）</h3>
+            <div style="font-size:12px;color:var(--text-muted);margin-top:2px;">在下方题目原图上按住左键拖拽框选电路图/三视图/结构图，松开鼠标点击确认即可嵌入题干！</div>
+          </div>
+          <button class="btn" id="fig-modal-close" style="padding:5px 12px;">取消</button>
+        </div>
+
+        <div style="background:#1e293b;border-radius:12px;padding:16px;text-align:center;max-height:62vh;overflow:auto;">
+          <div style="position:relative;display:inline-block;background:#fff;">
+            <img id="fig-src-img" src="${question.image}" style="display:block;max-width:740px;height:auto;user-select:none;" draggable="false" />
+            <svg id="fig-crop-svg" class="zt-crop-svg"></svg>
+          </div>
+        </div>
+
+        <div style="display:flex;align-items:center;justify-content:space-between;margin-top:14px;">
+          <span id="fig-bbox-info" style="font-size:12.5px;font-family:var(--font-mono);color:var(--text-secondary);">尚未框选插图区域</span>
+          <div style="display:flex;gap:10px;">
+            <button class="btn" id="fig-modal-cancel">取消</button>
+            <button class="btn btn-zt" id="fig-modal-save" disabled>✓ 确认嵌入该图示</button>
+          </div>
+        </div>
+      </div>
+    `;
+
+    const close = () => modalRoot.classList.add('hidden');
+    document.getElementById('fig-modal-close').addEventListener('click', close);
+    document.getElementById('fig-modal-cancel').addEventListener('click', close);
+
+    const imgEl = document.getElementById('fig-src-img');
+    const svgEl = document.getElementById('fig-crop-svg');
+    const infoEl = document.getElementById('fig-bbox-info');
+    const saveBtn = document.getElementById('fig-modal-save');
+    let chosenBbox = null;
+
+    function initSvg() {
+      const w = imgEl.clientWidth || imgEl.naturalWidth;
+      const h = imgEl.clientHeight || imgEl.naturalHeight;
+      svgEl.setAttribute('viewBox', `0 0 ${w} ${h}`);
+      svgEl.style.width = `${w}px`;
+      svgEl.style.height = `${h}px`;
+
+      let dragging = false, startPt = null, curRect = null;
+
+      function draw(rect, pt) {
+        svgEl.innerHTML = '';
+        if (pt) {
+          el('line', { x1: 0, y1: pt.y, x2: w, y2: pt.y, stroke: '#ef4444', 'stroke-width': 1.2, 'stroke-dasharray': '5 4', opacity: 0.75, 'pointer-events': 'none' }, svgEl);
+          el('line', { x1: pt.x, y1: 0, x2: pt.x, y2: h, stroke: '#ef4444', 'stroke-width': 1.2, 'stroke-dasharray': '5 4', opacity: 0.75, 'pointer-events': 'none' }, svgEl);
+        }
+        if (rect && rect.w > 4 && rect.h > 4) {
+          el('rect', { x: rect.x, y: rect.y, width: rect.w, height: rect.h, fill: 'rgba(192,86,46,0.18)', stroke: '#ea580c', 'stroke-width': 2.5 }, svgEl);
+        }
+      }
+
+      function getPt(e) {
+        const r = svgEl.getBoundingClientRect();
+        return {
+          x: Math.max(0, Math.min(w, ((e.clientX - r.left) / r.width) * w)),
+          y: Math.max(0, Math.min(h, ((e.clientY - r.top) / r.height) * h))
+        };
+      }
+
+      svgEl.onpointerdown = (e) => {
+        dragging = true;
+        svgEl.setPointerCapture(e.pointerId);
+        startPt = getPt(e);
+        curRect = { x: startPt.x, y: startPt.y, w: 0, h: 0 };
+        draw(curRect, startPt);
+      };
+      svgEl.onpointermove = (e) => {
+        const pt = getPt(e);
+        if (dragging && startPt) {
+          curRect = { x: Math.min(startPt.x, pt.x), y: Math.min(startPt.y, pt.y), w: Math.abs(pt.x - startPt.x), h: Math.abs(pt.y - startPt.y) };
+          draw(curRect, pt);
+        } else {
+          draw(curRect, pt);
+        }
+      };
+      svgEl.onpointerup = () => {
+        if (!dragging) return;
+        dragging = false;
+        if (curRect && curRect.w >= 14 && curRect.h >= 14) {
+          chosenBbox = [
+            +(curRect.x / w).toFixed(4),
+            +(curRect.y / h).toFixed(4),
+            +(curRect.w / w).toFixed(4),
+            +(curRect.h / h).toFixed(4)
+          ];
+          infoEl.textContent = `已选区域 bbox: [${chosenBbox.join(', ')}]`;
+          saveBtn.disabled = false;
+        }
+      };
+    }
+
+    if (imgEl.complete) initSvg();
+    else imgEl.onload = initSvg;
+
+    saveBtn.addEventListener('click', async () => {
+      if (!chosenBbox) return;
+      const newTag = `![图示](bbox:${chosenBbox.join(',')})`;
+      // 替换文本中第 figIndex 个图示标签（支持 ![...](bbox:...) 和旧版 > [图示]）
+      let count = 0;
+      const pattern = /!\[[^\]]*\]\(bbox:[^)]+\)|^(?:>\s*)?\[图示\]\s*$/gm;
+      let replaced = false;
+      const nextText = (question.text || '').replace(pattern, (match) => {
+        if (count++ === figIndex) {
+          replaced = true;
+          return newTag;
+        }
+        return match;
+      });
+      const finalText = replaced ? nextText : `${question.text || ''}\n${newTag}`;
+      try {
+        await api(`/api/zhiti/questions/${question.id}`, {
+          method: 'PATCH',
+          body: JSON.stringify({ text: finalText })
+        });
+        close();
+        await refreshCoreData();
+        toastFn('✓ 图示已裁剪并嵌入题干！');
+        renderShell();
+      } catch (err) {
+        toastFn(err.message);
+      }
     });
   }
 
@@ -990,9 +1335,13 @@
     const close = () => modalRoot.classList.add('hidden');
     document.getElementById('zt-modal-close').addEventListener('click', close);
     document.getElementById('zt-modal-cancel').addEventListener('click', close);
-    document.getElementById('m-text').addEventListener('input', (e) => {
-      document.getElementById('m-preview').innerHTML = renderMathHtml(e.target.value);
-    });
+    const previewEl = document.getElementById('m-preview');
+    const refreshPreview = (val) => {
+      previewEl.innerHTML = renderMathHtml(val, { questionId: q.id || 0 });
+      if (q.image) hydrateInlineFigures(previewEl, () => q.image);
+    };
+    refreshPreview(q.text || '');
+    document.getElementById('m-text').addEventListener('input', (e) => refreshPreview(e.target.value));
 
     document.getElementById('zt-modal-save').addEventListener('click', async () => {
       const payload = {
@@ -1025,6 +1374,9 @@
   function renderExportView(elRoot) {
     const qMap = new Map(zt.questions.map(q => [q.id, q]));
     const selectedQuestions = zt.selectedIds.map(id => qMap.get(id)).filter(Boolean);
+    const validSelectedSet = new Set(selectedQuestions.map(q => q.id));
+    zt.exportCheckedIds = zt.exportCheckedIds.filter(id => validSelectedSet.has(id));
+    const allChecked = selectedQuestions.length > 0 && zt.exportCheckedIds.length === selectedQuestions.length;
     const o = zt.exportOpts;
 
     elRoot.innerHTML = `
@@ -1078,35 +1430,51 @@
         </div>
 
         <div class="zt-card">
-          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;">
-            <h3 style="font-size:16px;font-weight:800;">已选组卷题目（${selectedQuestions.length} 题，支持调整顺序）</h3>
-            <div style="display:flex;gap:8px;">
-              <button class="btn" id="ex-add-all" style="padding:5px 12px;font-size:12px;">导入当前题库全部题目</button>
-              <button class="btn btn-danger-soft" id="ex-clear" style="padding:5px 12px;font-size:12px;">清空组卷篮</button>
+          <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:14px;">
+            <div style="display:flex;align-items:center;gap:10px;">
+              ${selectedQuestions.length > 0 ? `
+                <label style="display:inline-flex;align-items:center;gap:6px;cursor:pointer;font-size:13px;font-weight:700;color:var(--text-secondary);">
+                  <input type="checkbox" id="ex-chk-all" ${allChecked ? 'checked' : ''} style="width:16px;height:16px;accent-color:var(--zt-primary);cursor:pointer;" />
+                  全选
+                </label>
+              ` : ''}
+              <h3 style="font-size:16px;font-weight:800;">已选组卷题目（${selectedQuestions.length} 题，支持调整顺序）</h3>
+            </div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;">
+              <button class="btn btn-zt" id="ex-pick-modal" style="padding:5px 12px;font-size:12px;">＋ 批量勾选导入题目</button>
+              <button class="btn" id="ex-add-all" style="padding:5px 12px;font-size:12px;">导入全部题库</button>
+              ${zt.exportCheckedIds.length > 0 ? `<button class="btn btn-danger-soft" id="ex-batch-remove" style="padding:5px 12px;font-size:12px;">批量移出选中 (${zt.exportCheckedIds.length})</button>` : ''}
+              ${selectedQuestions.length > 0 ? `<button class="btn btn-danger-soft" id="ex-clear" style="padding:5px 12px;font-size:12px;">清空组卷篮</button>` : ''}
             </div>
           </div>
 
           ${selectedQuestions.length === 0 ? `
             <div style="padding:48px;text-align:center;color:#94a3b8;">
-              组卷篮为空！请前往「智能题库」勾选题目，或点击右上角“导入当前题库全部题目”一键体验四格式导出。
+              组卷篮为空！请点击上方「＋ 批量勾选导入题目」或「导入全部题库」快速加入题目。
             </div>
-          ` : selectedQuestions.map((q, idx) => `
-            <div class="zt-paper-item">
-              <div style="min-width:0;flex:1;">
-                <div style="font-weight:800;font-size:13.5px;margin-bottom:4px;">
-                  第 ${idx + 1} 题 · <span class="badge ${q.subject === '通用技术' ? 'badge-gt' : 'badge-it'}">${esc(q.subject)}</span> <span class="badge badge-neutral">${esc(q.question_type)}</span>
+          ` : selectedQuestions.map((q, idx) => {
+            const isChecked = zt.exportCheckedIds.includes(q.id);
+            return `
+              <div class="zt-paper-item" style="${isChecked ? 'border-color:var(--zt-primary);background:var(--zt-soft);' : ''}">
+                <label style="display:flex;align-items:center;cursor:pointer;padding-right:4px;flex-shrink:0;">
+                  <input type="checkbox" class="ex-item-chk" data-ex-id="${q.id}" ${isChecked ? 'checked' : ''} style="width:17px;height:17px;accent-color:var(--zt-primary);cursor:pointer;" />
+                </label>
+                <div style="min-width:0;flex:1;">
+                  <div style="font-weight:800;font-size:13.5px;margin-bottom:4px;">
+                    第 ${idx + 1} 题 · <span class="badge ${q.subject === '通用技术' ? 'badge-gt' : 'badge-it'}">${esc(q.subject)}</span> <span class="badge badge-neutral">${esc(q.question_type)}</span>
+                  </div>
+                  <div style="font-size:13px;color:var(--text-secondary);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">
+                    ${esc((q.text || '[切图题目 #' + q.id + ']').replace(/\n/g, ' '))}
+                  </div>
                 </div>
-                <div style="font-size:13px;color:var(--text-secondary);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">
-                  ${esc((q.text || '[切图题目 #' + q.id + ']').replace(/\n/g, ' '))}
+                <div style="display:flex;gap:5px;flex-shrink:0;">
+                  <button class="btn" data-mv-up="${idx}" ${idx === 0 ? 'disabled' : ''} style="padding:4px 8px;font-size:12px;">↑</button>
+                  <button class="btn" data-mv-dn="${idx}" ${idx === selectedQuestions.length - 1 ? 'disabled' : ''} style="padding:4px 8px;font-size:12px;">↓</button>
+                  <button class="btn btn-danger-soft" data-rm-sel="${q.id}" style="padding:4px 8px;font-size:12px;">移出</button>
                 </div>
               </div>
-              <div style="display:flex;gap:5px;flex-shrink:0;">
-                <button class="btn" data-mv-up="${idx}" ${idx === 0 ? 'disabled' : ''} style="padding:4px 8px;font-size:12px;">↑</button>
-                <button class="btn" data-mv-dn="${idx}" ${idx === selectedQuestions.length - 1 ? 'disabled' : ''} style="padding:4px 8px;font-size:12px;">↓</button>
-                <button class="btn btn-danger-soft" data-rm-sel="${q.id}" style="padding:4px 8px;font-size:12px;">移出</button>
-              </div>
-            </div>
-          `).join('')}
+            `;
+          }).join('')}
         </div>
       </div>
     `;
@@ -1122,14 +1490,58 @@
       zt.exportOpts.onePerPage = document.getElementById('ex-one').checked;
     }
 
+    document.getElementById('ex-pick-modal').addEventListener('click', () => {
+      syncOpts();
+      openBatchPickQuestionsModal();
+    });
+
+    const chkAllEl = document.getElementById('ex-chk-all');
+    if (chkAllEl) {
+      chkAllEl.addEventListener('change', () => {
+        zt.exportCheckedIds = chkAllEl.checked ? selectedQuestions.map(q => q.id) : [];
+        renderShell();
+      });
+    }
+
+    elRoot.querySelectorAll('.ex-item-chk').forEach(chk => {
+      chk.addEventListener('change', () => {
+        const id = Number(chk.dataset.exId);
+        if (chk.checked) {
+          if (!zt.exportCheckedIds.includes(id)) zt.exportCheckedIds.push(id);
+        } else {
+          zt.exportCheckedIds = zt.exportCheckedIds.filter(x => x !== id);
+        }
+        renderShell();
+      });
+    });
+
+    const batchRmBtn = document.getElementById('ex-batch-remove');
+    if (batchRmBtn) {
+      batchRmBtn.addEventListener('click', () => {
+        const rmSet = new Set(zt.exportCheckedIds);
+        const cnt = rmSet.size;
+        zt.selectedIds = zt.selectedIds.filter(id => !rmSet.has(id));
+        zt.exportCheckedIds = [];
+        toastFn(`已批量移出 ${cnt} 道题目`);
+        renderShell();
+      });
+    }
+
     document.getElementById('ex-add-all').addEventListener('click', () => {
       zt.selectedIds = zt.questions.map(q => q.id);
+      zt.exportCheckedIds = [];
+      toastFn(`已将当前题库全部 ${zt.selectedIds.length} 道题加入组卷篮`);
       renderShell();
     });
-    document.getElementById('ex-clear').addEventListener('click', () => {
-      zt.selectedIds = [];
-      renderShell();
-    });
+
+    const clearBtn = document.getElementById('ex-clear');
+    if (clearBtn) {
+      clearBtn.addEventListener('click', () => {
+        zt.selectedIds = [];
+        zt.exportCheckedIds = [];
+        renderShell();
+      });
+    }
 
     elRoot.querySelectorAll('[data-mv-up]').forEach(b => {
       b.addEventListener('click', () => {
@@ -1153,6 +1565,7 @@
       b.addEventListener('click', () => {
         const id = Number(b.dataset.rmSel);
         zt.selectedIds = zt.selectedIds.filter(x => x !== id);
+        zt.exportCheckedIds = zt.exportCheckedIds.filter(x => x !== id);
         renderShell();
       });
     });
@@ -1173,6 +1586,155 @@
     document.getElementById('btn-exp-pdf').addEventListener('click', () => runExport(exportPdf, 'PDF (.pdf)'));
     document.getElementById('btn-exp-ppt').addEventListener('click', () => runExport(exportPptx, 'PPT (.pptx)'));
     document.getElementById('btn-exp-zip').addEventListener('click', () => runExport(exportZip, '原图素材包 (.zip)'));
+  }
+
+  /** 组卷导出页：批量勾选导入 / 移出 / 删除题目弹窗 */
+  async function openBatchPickQuestionsModal() {
+    const modalRoot = document.getElementById('modal-root');
+    const res = await api('/api/zhiti/questions');
+    const allQuestions = res.questions || [];
+    let filterSubj = '全部';
+    let filterKeyword = '';
+    const checked = new Set();
+
+    modalRoot.classList.remove('hidden');
+
+    function getFiltered() {
+      return allQuestions.filter(q => {
+        if (filterSubj !== '全部' && q.subject !== filterSubj) return false;
+        if (filterKeyword) {
+          const hay = `${q.text || ''} ${q.answer || ''} ${(q.knowledge || []).join(' ')} ${q.paper_title || ''}`.toLowerCase();
+          if (!hay.includes(filterKeyword.toLowerCase())) return false;
+        }
+        return true;
+      });
+    }
+
+    function renderModal() {
+      const list = getFiltered();
+      const inBasket = new Set(zt.selectedIds);
+      const allVisibleChecked = list.length > 0 && list.every(q => checked.has(q.id));
+
+      modalRoot.innerHTML = `
+        <div class="modal-card" style="max-width:860px;">
+          <div class="modal-header">
+            <div>
+              <h3 style="font-size:17px;font-weight:900;">批量勾选题目（加入组卷篮 / 移出 / 删除）</h3>
+              <div style="font-size:12px;color:var(--text-muted);margin-top:2px;">勾选下方题库题目，可一键批量加入组卷篮、批量移出组卷篮或批量删除</div>
+            </div>
+            <button class="btn" id="bp-close" style="padding:5px 12px;">关闭</button>
+          </div>
+
+          <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px;align-items:center;">
+            <input id="bp-kw" type="text" value="${esc(filterKeyword)}" placeholder="关键词筛选题干/出处..." style="flex:1;min-width:180px;padding:7px 11px;border-radius:9px;border:1px solid var(--border-strong);font-size:13px;" />
+            <select id="bp-subj" style="padding:7px 10px;border-radius:9px;border:1px solid var(--border-strong);font-size:13px;">
+              <option value="全部">全部学科</option>
+              ${SUBJECTS.map(s => `<option value="${s}" ${filterSubj === s ? 'selected' : ''}>${s}</option>`).join('')}
+            </select>
+            <label style="display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:700;cursor:pointer;padding:0 6px;">
+              <input type="checkbox" id="bp-all" ${allVisibleChecked ? 'checked' : ''} style="width:16px;height:16px;accent-color:var(--zt-primary);" />
+              全选当前 (${list.length})
+            </label>
+            <button class="btn" id="bp-pick-unadded" style="padding:5px 10px;font-size:12px;">仅勾未加入</button>
+          </div>
+
+          <div style="max-height:46vh;overflow-y:auto;padding-right:4px;margin-bottom:14px;">
+            ${list.length === 0 ? `<div style="padding:32px;text-align:center;color:#94a3b8;">没有匹配的题目</div>` : list.map(q => {
+              const isChk = checked.has(q.id);
+              const isIn = inBasket.has(q.id);
+              return `
+                <label class="zt-paper-item" style="cursor:pointer;${isChk ? 'border-color:var(--zt-primary);background:var(--zt-soft);' : ''}">
+                  <input type="checkbox" class="bp-chk" data-bp-id="${q.id}" ${isChk ? 'checked' : ''} style="width:17px;height:17px;accent-color:var(--zt-primary);flex-shrink:0;" />
+                  <div style="min-width:0;flex:1;">
+                    <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:3px;font-size:12.5px;">
+                      <strong>#${q.id}</strong>
+                      <span class="badge ${q.subject === '通用技术' ? 'badge-gt' : 'badge-it'}">${esc(q.subject)}</span>
+                      <span class="badge badge-neutral">${esc(q.question_type)}</span>
+                      ${isIn ? `<span class="badge" style="background:#ecfdf5;color:#059669;">已在组卷篮</span>` : `<span class="badge badge-neutral">未加入</span>`}
+                      ${q.paper_title ? `<span style="font-size:11.5px;color:var(--text-muted);">${esc(q.paper_title)}</span>` : ''}
+                    </div>
+                    <div style="font-size:13px;color:var(--text-secondary);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">
+                      ${esc((q.text || '[未识字图片题 #' + q.id + ']').replace(/\n/g, ' '))}
+                    </div>
+                  </div>
+                </label>
+              `;
+            }).join('')}
+          </div>
+
+          <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;padding-top:10px;border-top:1px solid var(--border-subtle);">
+            <span style="font-size:13px;color:var(--text-secondary);">已勾选 <strong>${checked.size}</strong> 道题</span>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;">
+              <button class="btn btn-danger-soft" id="bp-del-db" ${checked.size === 0 ? 'disabled' : ''}>永久删除选中 (${checked.size})</button>
+              <button class="btn" id="bp-rm-basket" ${checked.size === 0 ? 'disabled' : ''}>批量移出组卷篮</button>
+              <button class="btn btn-zt" id="bp-add-basket" ${checked.size === 0 ? 'disabled' : ''}>＋ 批量加入组卷篮 (${checked.size})</button>
+            </div>
+          </div>
+        </div>
+      `;
+
+      const close = () => modalRoot.classList.add('hidden');
+      document.getElementById('bp-close').addEventListener('click', close);
+      document.getElementById('bp-kw').addEventListener('input', (e) => { filterKeyword = e.target.value; renderModal(); });
+      document.getElementById('bp-subj').addEventListener('change', (e) => { filterSubj = e.target.value; renderModal(); });
+
+      document.getElementById('bp-all').addEventListener('change', (e) => {
+        if (e.target.checked) list.forEach(q => checked.add(q.id));
+        else list.forEach(q => checked.delete(q.id));
+        renderModal();
+      });
+
+      document.getElementById('bp-pick-unadded').addEventListener('click', () => {
+        checked.clear();
+        list.forEach(q => { if (!inBasket.has(q.id)) checked.add(q.id); });
+        renderModal();
+      });
+
+      modalRoot.querySelectorAll('.bp-chk').forEach(chk => {
+        chk.addEventListener('change', () => {
+          const id = Number(chk.dataset.bpId);
+          if (chk.checked) checked.add(id);
+          else checked.delete(id);
+          renderModal();
+        });
+      });
+
+      document.getElementById('bp-add-basket').addEventListener('click', async () => {
+        let added = 0;
+        checked.forEach(id => {
+          if (!zt.selectedIds.includes(id)) { zt.selectedIds.push(id); added++; }
+        });
+        await refreshCoreData();
+        close();
+        toastFn(`✓ 已批量加入 ${added} 道新题到组卷篮（当前共 ${zt.selectedIds.length} 题）`);
+        renderShell();
+      });
+
+      document.getElementById('bp-rm-basket').addEventListener('click', () => {
+        const before = zt.selectedIds.length;
+        zt.selectedIds = zt.selectedIds.filter(id => !checked.has(id));
+        zt.exportCheckedIds = zt.exportCheckedIds.filter(id => !checked.has(id));
+        close();
+        toastFn(`✓ 已从组卷篮批量移出 ${before - zt.selectedIds.length} 道题`);
+        renderShell();
+      });
+
+      document.getElementById('bp-del-db').addEventListener('click', async () => {
+        if (!confirm(`确认从 SQLite 题库中永久删除选中的 ${checked.size} 道题目吗？此操作不可恢复。`)) return;
+        const ids = Array.from(checked);
+        for (const id of ids) {
+          await api(`/api/zhiti/questions/${id}`, { method: 'DELETE' });
+          zt.selectedIds = zt.selectedIds.filter(x => x !== id);
+          zt.exportCheckedIds = zt.exportCheckedIds.filter(x => x !== id);
+        }
+        await refreshCoreData();
+        close();
+        toastFn(`✓ 已永久删除 ${ids.length} 道题目`);
+        renderShell();
+      });
+    }
+
+    renderModal();
   }
 
   // ==================== 5. AI 模型与本地 SQLite 设置视图 ====================

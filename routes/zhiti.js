@@ -559,7 +559,7 @@ router.post('/ai/recognize-question', async (req, res) => {
       '2. 【符号准确】严格区分 Python 列表与切片使用的方括号 [...]（例如 s[:k]、[2,9,6,8,5,7,4]）与集合花括号 {...}，切勿把 [ ] 误识别为 { }，也不要遗漏冒号 :。',
       '3. 【公式规范】数学公式使用 LaTeX（行内 $...$，独立 $$...$$），但 Python 代码块内部禁止使用 $ 符号包裹。',
       '4. 【选项排版】选择题选项 A. B. C. D. 建议每个选项独占一行，或用明显空格隔开，保留原始编号与标点。',
-      '5. 【图示占位】若题中包含电路图、流程图、三视图等非文字图形，在对应位置写一行 `> [图示]`，不要编造描述。',
+      '5. 【配图与坐标】若题中包含电路图、流程图、三视图、机械结构图、表格等非文字图形，务必在图形对应位置单独输出一行：`![图示](bbox:x,y,w,h)`，其中 x,y 为图形左上角、w,h 为宽高的归一化坐标（范围 0.00~1.00，相对整张输入图片，可略留 0.02 边距防止裁掉元件符号和标号，例如 `![图示](bbox:0.55,0.12,0.42,0.72)`），不要只写文字描述。',
       '6. 看不清的字写成 □，不要随意猜测。'
     ].join('\n');
 
@@ -589,26 +589,73 @@ router.post('/ai/recognize-answer', async (req, res) => {
   try {
     const { questionId, answerImage } = req.body || {};
     let imgData = answerImage || '';
+    if (imgData && questionId) {
+      db.prepare('UPDATE zt_questions SET answer_image = ? WHERE id = ?').run(imgData, Number(questionId));
+    }
     if (!imgData && questionId) {
       const q = db.prepare('SELECT answer_image FROM zt_questions WHERE id = ?').get(Number(questionId));
       imgData = q ? q.answer_image : '';
     }
-    if (!imgData) return res.status(400).json({ error: '该题目未框选参考答案图片' });
+    if (!imgData) return res.status(400).json({ error: '请先上传、粘贴或框选参考答案图片' });
 
     const config = getAiConfig();
-    const raw = await callAiChat(config, [
-      { role: 'system', content: '你是一名试卷参考答案排版转录员。请把图片中的参考答案逐行原样转录为简洁中文与 LaTeX（行内公式用 $...$ 包裹，独立公式用 $$...$$）。只输出答案正文，不要多余解释。' },
-      { role: 'user', content: [{ type: 'text', text: '请转录这张参考答案图片中的全部内容：' }, { type: 'image_url', image_url: { url: imgData } }] }
-    ], { model: (config.visionModel || '').trim() || config.model, temperature: 0, maxTokens: 2048, timeoutMs: 90000 });
+    const systemPrompt = [
+      '你是一名浙江高中技术（信息技术/通用技术）试卷参考答案与解析转录专家。',
+      '请把图片中的内容准确提取并拆分为「参考答案(answer)」和「答案解析(analysis)」两部分，严格输出合法 JSON：',
+      '{"answer":"...","analysis":"..."}',
+      '规则：',
+      '1. 只输出 JSON 对象本身，不要在最外层包裹 markdown 代码围栏或输出其他说明文字。',
+      '2. 若图片中同时有答案和解析/详解/评分说明，分别填入 answer 和 analysis；若图片中只有答案没有解析，则 analysis 填 ""。',
+      '3. 保留规范的 Markdown 与 LaTeX：数学公式行内用 $...$、独立用 $$...$$；涉及 Python 等程序代码请用 ```python\\n...\\n``` 包裹并严格保留 4 空格缩进（注意在 JSON 字符串中正确转义换行 \\n 和反斜杠 \\\\）。',
+      '4. 严格原样提取，切勿篡改选项字母、数值或公式。'
+    ].join('\n');
 
-    const answerText = stripOuterMarkdownFence(raw);
+    const raw = await callAiChat(config, [
+      { role: 'system', content: systemPrompt },
+      { role: 'user', content: [{ type: 'text', text: '请从这张答案截图中提取参考答案（answer）和解析（analysis），按 JSON 返回：' }, { type: 'image_url', image_url: { url: imgData } }] }
+    ], { model: (config.visionModel || '').trim() || config.model, temperature: 0, maxTokens: 4096, timeoutMs: 90000 });
+
+    const cleaned = stripOuterMarkdownFence(raw);
+    let answerText = '';
+    let analysisText = '';
+    let parsedOk = false;
+
+    try {
+      const m = cleaned.match(/\{[\s\S]*\}/);
+      if (m) {
+        const obj = JSON.parse(m[0]);
+        if (typeof obj.answer === 'string' || typeof obj.analysis === 'string') {
+          answerText = String(obj.answer || '').trim();
+          analysisText = String(obj.analysis || '').trim();
+          parsedOk = true;
+        }
+      }
+    } catch (_) {}
+
+    if (!parsedOk) {
+      // 兜底：若模型未按 JSON 输出，尝试按“解析：”拆分或全部作为参考答案
+      const splitMatch = cleaned.match(/([\s\S]*?)(?:^|\n)\s*(?:\*\*|【)?(?:解析|详解|答案解析|思路分析)(?:\*\*|】)?[：:]\s*([\s\S]*)/);
+      if (splitMatch) {
+        answerText = splitMatch[1].replace(/^(?:\*\*|【)?(?:参考答案|答案)(?:\*\*|】)?[：:]\s*/, '').trim();
+        analysisText = splitMatch[2].trim();
+      } else {
+        answerText = cleaned;
+      }
+    }
+
     let updated = null;
     if (questionId) {
-      db.prepare('UPDATE zt_questions SET answer = ? WHERE id = ?').run(answerText, Number(questionId));
+      if (analysisText) {
+        db.prepare('UPDATE zt_questions SET answer = ?, analysis = ? WHERE id = ?')
+          .run(answerText, analysisText, Number(questionId));
+      } else {
+        db.prepare('UPDATE zt_questions SET answer = ? WHERE id = ?')
+          .run(answerText, Number(questionId));
+      }
       const row = db.prepare('SELECT q.*, p.title AS paper_title, p.year AS paper_year, p.grade AS paper_grade FROM zt_questions q LEFT JOIN zt_papers p ON q.paper_id = p.id WHERE q.id = ?').get(Number(questionId));
       updated = formatQuestionRow(row);
     }
-    res.json({ answer: answerText, question: updated });
+    res.json({ answer: answerText, analysis: analysisText, question: updated });
   } catch (err) {
     res.status(400).json({ error: err.message });
   }
