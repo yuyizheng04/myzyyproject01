@@ -201,8 +201,8 @@
         <!-- 知题 · AI 智能题库一体化入口横幅 -->
         <section class="zhiti-portal-banner" id="enter-zhiti">
           <div class="zhiti-banner-info">
-            <div class="zhiti-banner-badge">集成 ZhiTi 知题引擎 · 本地 SQLite 题库与组卷工作台</div>
-            <h3 class="zhiti-banner-title">知题 · 试卷导入 / SVG 框选切题 / AI 识题 / 多格式组卷导出</h3>
+            <div class="zhiti-banner-badge">智能题库 · 本地 SQLite 题库与组卷工作台</div>
+            <h3 class="zhiti-banner-title">智能题库 · 试卷导入 / SVG 框选切题 / AI 识题 / 多格式组卷导出</h3>
             <p class="zhiti-banner-desc">
               支持导入 PDF / Word / 图片试卷，跨页多区域 SVG 框选合并切题，接入 DeepSeek / 通义千问等视觉与文本模型自动转录 LaTeX 公式、推荐考点与解析，一键导出 Word / PDF / PPT / ZIP。
             </p>
@@ -210,7 +210,7 @@
               <span>试卷库：<strong>${ztStat.papersCount}</strong> 份</span>
               <span>智能题库：<strong>${ztStat.questionsCount}</strong> 题</span>
               <span>知识点标签：<strong>${ztStat.knowledgeCount}</strong> 个</span>
-              <button class="btn btn-zt" type="button" style="margin-left:auto;padding:8px 18px;">进入知题智能题库 →</button>
+              <button class="btn btn-zt" type="button" style="margin-left:auto;padding:8px 18px;">进入智能题库 →</button>
             </div>
           </div>
           <div class="zhiti-banner-art" id="portal-zt-svg"></div>

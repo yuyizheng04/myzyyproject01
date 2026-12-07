@@ -82,7 +82,7 @@
     // 导出选项
     exportOpts: {
       title: '浙江省高中技术选考专题训练卷',
-      subtitle: '郑老师的技术课 × 知题 AI 智能题库',
+      subtitle: '郑老师的技术课 × 智能题库',
       fileName: '浙江高中技术专题卷',
       pageSize: 'a4',
       margin: 18,
@@ -172,7 +172,7 @@
         <div class="zt-header-bar">
           <div>
             <div style="font-size:20px;font-weight:900;color:var(--text-primary);display:flex;align-items:center;gap:10px;">
-              <span style="color:var(--zt-primary);">知题 · AI 智能题库</span>
+              <span style="color:var(--zt-primary);">智能题库</span>
               <span class="badge badge-neutral" style="font-weight:700;">本地 SQLite 持久化 · 服务端免跨域 AI 代理</span>
             </div>
             <div style="font-size:12.5px;color:var(--text-muted);margin-top:2px;">
@@ -2524,7 +2524,7 @@
     if (showToast) toastFn = showToast;
     const valid = ['import', 'cut', 'bank', 'export', 'settings'];
     if (subtab && valid.includes(subtab)) zt.tab = subtab;
-    container.innerHTML = `<div style="text-align:center;padding:60px;color:#64748b;">正在加载知题 AI 智能题库...</div>`;
+    container.innerHTML = `<div style="text-align:center;padding:60px;color:#64748b;">正在加载智能题库...</div>`;
     await refreshCoreData();
     renderShell();
   }

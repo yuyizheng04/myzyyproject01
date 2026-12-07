@@ -998,7 +998,7 @@ router.post('/export/docx', async (req, res) => {
     }
     const opts = {
       title: '浙江高中技术选考精选试卷',
-      subtitle: '郑老师的技术课 × 知题智能题库',
+      subtitle: '郑老师的技术课 × 智能题库',
       showAnswer: true,
       showNumber: true,
       onePerPage: false,

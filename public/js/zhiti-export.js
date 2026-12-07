@@ -637,7 +637,7 @@
   async function exportZip(questions, options) {
     if (!global.JSZip) throw new Error('JSZip 未加载');
     const zip = new global.JSZip();
-    const displayTitle = withDateSuffix(options.title || '知题导出素材包', ' ');
+    const displayTitle = withDateSuffix(options.title || '智能题库导出素材包', ' ');
     const exportFileBase = withDateSuffix(options.fileName || options.title || '试卷', '_');
     const lines = [`# ${displayTitle}`, options.subtitle || '', ''];
 
