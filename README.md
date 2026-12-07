@@ -62,7 +62,13 @@ npm run dev     # 开发热重载模式（修改后端文件自动重启）
 3. 在云端终端运行 `npm run dev` 或直接按 **F5** 启动断点调试，端口 `3000` 会自动弹出预览链接；
 4. 如需在云端使用 AI 识题，建议在 GitHub 仓库/账号的 **Codespaces Secrets** 中配置 `AI_API_KEY`（或在网页「题库 → AI 与设置」中临时填写），切勿将 API 密钥提交到仓库。
 
+### 多电脑题库云端同步（`bank-data/`）
+- 项目内置脱敏同步模块 `db/bank-sync.js`，**仅同步切好的试题数据**（题干、答案、解析、知识点、裁剪图、组卷篮及试卷名称/年份等元信息）到 Git 可追踪目录 `bank-data/`，**不同步原始试卷 PDF/Word 文件**：
+  - **自动落盘**：在网页中新增、编辑、删除或 AI 识别试题时，自动更新 `bank-data/snapshot.json` 与 `bank-data/images/`。
+  - **启动自动加载**：在其他电脑 `git clone` / `git pull` 后启动服务，系统会自动检测 `bank-data/` 更新并导入本地 `data/zj_tech.db`（也可手动运行 `npm run bank:export` / `npm run bank:import`）。
+  - **严格密钥与原卷隔离**：`bank-data/` 绝不包含 `zt_settings` 中的 AI API 密钥，也不包含 `data/papers/` 中的原始试卷文件；原卷和密钥均仅保留在各自本机。
+
 ### 隐私与安全说明
-- `.gitignore` 已自动忽略 `data/`（含本地 SQLite 数据库 `zj_tech.db`、已保存的 AI API 密钥及上传的试卷文件）与 `node_modules/`，推送到 GitHub 时不会泄露个人隐私数据。
+- `.gitignore` 已自动忽略 `data/`（含本地 SQLite 数据库 `zj_tech.db` 与已保存的 AI API 密钥）与 `node_modules/`，推送到 GitHub 时不会泄露个人 API 密钥。
 - 可参考 `.env.example` 配置自定义端口或数据目录（`DATA_DIR`）。
 

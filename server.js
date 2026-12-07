@@ -3,6 +3,7 @@ const path = require('path');
 const { db } = require('./db/database');
 const { seed } = require('./db/seed');
 const { seedZhiti } = require('./db/zhiti-seed');
+const { syncBankOnStartup } = require('./db/bank-sync');
 const zhitiRouter = require('./routes/zhiti');
 
 // Auto-seed if database has no lessons yet
@@ -11,6 +12,7 @@ if (existingCount === 0) {
   seed();
 }
 seedZhiti();
+syncBankOnStartup();
 
 const app = express();
 const PORT = process.env.PORT || 3000;

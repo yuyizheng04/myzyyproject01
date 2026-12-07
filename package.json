@@ -6,7 +6,10 @@
   "scripts": {
     "start": "node server.js",
     "dev": "node --watch server.js",
-    "seed": "node db/seed.js"
+    "seed": "node db/seed.js",
+    "bank:export": "node db/bank-sync.js export",
+    "bank:import": "node db/bank-sync.js import",
+    "bank:status": "node db/bank-sync.js status"
   },
   "engines": {
     "node": ">=20.0.0"

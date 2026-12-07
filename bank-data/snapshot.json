@@ -1,0 +1,305 @@
+{
+  "version": 1,
+  "exportedAt": "2026-12-07T02:34:38.433Z",
+  "contentHash": "33b5a34a3e5e7ddfb50c71aa5e1536314996ff71ccfa7f31b97d50a2ef9596b5",
+  "knowledge_points": [
+    {
+      "id": 1,
+      "name": "Python序列切片",
+      "subject": "信息技术",
+      "parent_id": null
+    },
+    {
+      "id": 2,
+      "name": "循环与分支控制",
+      "subject": "信息技术",
+      "parent_id": null
+    },
+    {
+      "id": 3,
+      "name": "函数递归与调用栈",
+      "subject": "信息技术",
+      "parent_id": null
+    },
+    {
+      "id": 4,
+      "name": "数组与链表",
+      "subject": "信息技术",
+      "parent_id": null
+    },
+    {
+      "id": 5,
+      "name": "二维列表模拟链表",
+      "subject": "信息技术",
+      "parent_id": null
+    },
+    {
+      "id": 6,
+      "name": "栈与队列",
+      "subject": "信息技术",
+      "parent_id": null
+    },
+    {
+      "id": 7,
+      "name": "二叉树遍历与性质",
+      "subject": "信息技术",
+      "parent_id": null
+    },
+    {
+      "id": 8,
+      "name": "冒泡与选择排序",
+      "subject": "信息技术",
+      "parent_id": null
+    },
+    {
+      "id": 9,
+      "name": "对分查找",
+      "subject": "信息技术",
+      "parent_id": null
+    },
+    {
+      "id": 10,
+      "name": "信息编码与数制转换",
+      "subject": "信息技术",
+      "parent_id": null
+    },
+    {
+      "id": 11,
+      "name": "金工锯割与锉削",
+      "subject": "通用技术",
+      "parent_id": null
+    },
+    {
+      "id": 12,
+      "name": "台钻钻孔与攻丝",
+      "subject": "通用技术",
+      "parent_id": null
+    },
+    {
+      "id": 13,
+      "name": "木工榫卯结构",
+      "subject": "通用技术",
+      "parent_id": null
+    },
+    {
+      "id": 14,
+      "name": "构件受力分析",
+      "subject": "通用技术",
+      "parent_id": null
+    },
+    {
+      "id": 15,
+      "name": "三视图尺寸标注",
+      "subject": "通用技术",
+      "parent_id": null
+    },
+    {
+      "id": 16,
+      "name": "流程与系统优化",
+      "subject": "通用技术",
+      "parent_id": null
+    },
+    {
+      "id": 17,
+      "name": "闭环控制系统",
+      "subject": "通用技术",
+      "parent_id": null
+    },
+    {
+      "id": 18,
+      "name": "三极管开关电路",
+      "subject": "通用技术",
+      "parent_id": null
+    },
+    {
+      "id": 19,
+      "name": "光控与温控电路",
+      "subject": "通用技术",
+      "parent_id": null
+    },
+    {
+      "id": 20,
+      "name": "数字逻辑门与比较器",
+      "subject": "通用技术",
+      "parent_id": null
+    }
+  ],
+  "papers": [
+    {
+      "id": 1,
+      "title": "浙江省高中技术选考核心样题集（内置示例）",
+      "year": 2026,
+      "subject": "信息技术",
+      "grade": "高三",
+      "page_count": 1,
+      "source_name": "builtin-sample",
+      "source_type": "pdf",
+      "created_at": "2026-12-07 02:04:23"
+    },
+    {
+      "id": 2,
+      "title": "2608浙江2026年8月七彩、金兰、精诚、温州十校联盟高三技术试卷",
+      "year": 2026,
+      "subject": "技术",
+      "grade": "高三",
+      "page_count": 14,
+      "source_name": "2608浙江2026年8月七彩、金兰、精诚、温州十校联盟高三技术试卷.pdf",
+      "source_type": "pdf",
+      "created_at": "2026-12-07 02:08:50"
+    }
+  ],
+  "questions": [
+    {
+      "id": 1,
+      "paper_id": 1,
+      "subject": "信息技术",
+      "image_file": "",
+      "regions": [],
+      "text": "【浙江选考样题】使用二维列表 `data` 模拟单向链表（`data[p][0]` 存数据，`data[p][1]` 存后继指针，$-1$ 表示链表尾）。若要在节点 $p$ 之后插入新节点 $q$，以下 Python 语句顺序正确的是（ ）\nA. data[p][1] = q; data[q][1] = data[p][1]\nB. data[q][1] = data[p][1]; data[p][1] = q\nC. data[q][1] = p; data[p][1] = q\nD. data[p][1] = data[q][1]; data[q][1] = p",
+      "answer": "B",
+      "answer_image_file": "",
+      "answer_blocks": [],
+      "difficulty": 3,
+      "question_type": "单选题",
+      "knowledge": [
+        "数组与链表",
+        "二维列表模拟链表"
+      ],
+      "analysis": "（1）考查的核心知识点：单向链表的节点插入与二维列表指针域模拟。\n（2）涉及的情境/模型：离散内存节点间的单向指针串联模型。\n（3）解题关键思路：遵循“先连后、再断前”原则，必须先令新节点 $q$ 的指针域指向 $p$ 原来的后继 `data[p][1]`，再将 $p$ 的指针域更新为 $q$，防止后继链丢失。",
+      "content_blocks": [],
+      "sort_order": 1,
+      "created_at": "2026-12-07 02:04:23"
+    },
+    {
+      "id": 2,
+      "paper_id": 1,
+      "subject": "信息技术",
+      "image_file": "",
+      "regions": [],
+      "text": "【浙江选考样题】在含 $n = 60$ 个升序不同元素的数组中使用标准对分查找（循环条件 `i <= j`，中点 $m = \\lfloor (i+j)/2 \\rfloor$），查找任意元素最多需要比较 ______ 次；若查找失败退出循环，此时指针 $i$ 与 $j$ 满足关系式 ______ 。",
+      "answer": "6；$i = j + 1$（或 $i > j$）",
+      "answer_image_file": "",
+      "answer_blocks": [],
+      "difficulty": 4,
+      "question_type": "填空题",
+      "knowledge": [
+        "对分查找"
+      ],
+      "analysis": "（1）考查的核心知识点：对分查找的时间复杂度与终止边界条件。\n（2）涉及的情境/模型：有序表二分判定树模型。\n（3）解题关键思路：最大比较次数为 $\\lfloor \\log_2 n \\rfloor + 1 = \\lfloor \\log_2 60 \\rfloor + 1 = 5 + 1 = 6$ 次；每次更新为 $m+1$ 或 $m-1$，退出时必有 $i = j + 1$。",
+      "content_blocks": [],
+      "sort_order": 2,
+      "created_at": "2026-12-07 02:04:23"
+    },
+    {
+      "id": 3,
+      "paper_id": 1,
+      "subject": "通用技术",
+      "image_file": "",
+      "regions": [],
+      "text": "【浙江选考样题】在由上偏置电位器 $R_p$、下偏置负特性光敏电阻 $R_g$、NPN 三极管 $V_1$ 与继电器 $J$ 组成的光控路灯电路中，基极分压近似满足 $U_b = V_{cc} \\cdot \\frac{R_g}{R_p + R_g}$。若希望天“更暗一些”路灯才点亮，且保护三极管免受线圈断电高压击穿，下列措施正确的是（ ）\nA. 调大 $R_p$，并在继电器线圈两端反向并联二极管\nB. 调小 $R_p$，并在继电器线圈两端正向并联二极管\nC. 调大 $R_p$，并将继电器移至发射极回路\nD. 调小 $R_p$，并串联限流电阻",
+      "answer": "A",
+      "answer_image_file": "",
+      "answer_blocks": [],
+      "difficulty": 4,
+      "question_type": "单选题",
+      "knowledge": [
+        "三极管开关电路",
+        "光控与温控电路"
+      ],
+      "analysis": "（1）考查的核心知识点：光敏电阻分压阈值调节、NPN 三极管开关状态及继电器续流保护。\n（2）涉及的情境/模型：电子控制光控夜灯闭环/开关电路。\n（3）解题关键思路：天更暗时临界 $R_g$ 增大，保持 $U_b \\approx 0.7\\text{V}$ 不变需同步调大 $R_p$；继电器线圈断电产生反向自感电动势，须反向并联续流二极管提供泄放回路。",
+      "content_blocks": [],
+      "sort_order": 3,
+      "created_at": "2026-12-07 02:04:23"
+    },
+    {
+      "id": 4,
+      "paper_id": 1,
+      "subject": "通用技术",
+      "image_file": "",
+      "regions": [],
+      "text": "【浙江选考样题】现需在 $5\\text{mm}$ 厚 Q235 钢板上加工一个 $M6$ 内螺纹通孔，并修整钢板外缘锯割毛刺。\n（1）写出钻孔与攻丝的规范加工流程，并说明底孔直径应取约多少毫米；\n（2）简述平锉推锉时左右手压力变化规律及攻丝排屑动作。",
+      "answer": "（1）流程：划线 → 样冲冲眼 → 平口钳夹紧工件 → 台钻钻 $\\varphi 5\\text{mm}$ 底孔 → 倒角 → 用 $M6$ 丝锥攻丝（注意戴护目镜、禁戴手套）。\n（2）推锉时左手压力由大变小、右手压力由小变大，回拉不加压；攻丝时每正转 $1/2$ 圈需反转 $1/4$ 圈断屑排屑并加机油润滑。",
+      "answer_image_file": "",
+      "answer_blocks": [],
+      "difficulty": 3,
+      "question_type": "解答题",
+      "knowledge": [
+        "金工锯割与锉削",
+        "台钻钻孔与攻丝"
+      ],
+      "analysis": "（1）考查的核心知识点：金工钻孔、攻丝底孔计算与平锉力矩平衡工艺规范。\n（2）涉及的情境/模型：金属零件冷加工实操工艺流程。\n（3）解题关键思路：牢记钢件攻丝底孔 $d \\approx D - P$（M6 取 $5\\text{mm}$），平锉靠动态力矩平衡保平面度，攻丝正反转防丝锥折断。",
+      "content_blocks": [],
+      "sort_order": 4,
+      "created_at": "2026-12-07 02:04:23"
+    },
+    {
+      "id": 5,
+      "paper_id": 2,
+      "subject": "技术",
+      "image_file": "images/c204d699c35cf0021b1ce459.png",
+      "regions": [
+        {
+          "page": 11,
+          "x": 0.0505,
+          "y": 0.4178,
+          "w": 0.8829,
+          "h": 0.1416
+        }
+      ],
+      "text": "26.如图所示是电子滤波电路，下列关于该电路分析，不正确的是\n\nA.4个二极管的作用是实现全波整流\nB.三极管VT可能工作在饱和状态\nC.增大C1电容量，输出的直流电越平滑（波动小）\nD.增大R1的阻值，流过RL的电流会减小\n![图示](bbox:0.6695,0.2111,0.3194,0.6514|width=50)\n第26题图",
+      "answer": "D",
+      "answer_image_file": "images/4f0339b17872343a284f6977.png",
+      "answer_blocks": [],
+      "difficulty": 3,
+      "question_type": "单选题",
+      "knowledge": [],
+      "analysis": "O1 和 O2 脚之间断路时，555 处于稳态，即灯的状态保持亮，或者保持灭。B 选项的阻值范围是为了使得 555 处于保持状态。C 选项两次挥动时间很近，电容可能来不及充满或者放完，导致第二次挥动时，灯状态没法切换。灯熄灭时，3 脚输出 0，此时电容 C1 充满的电会放电。",
+      "content_blocks": [],
+      "sort_order": 5,
+      "created_at": "2026-12-07 02:09:12"
+    },
+    {
+      "id": 6,
+      "paper_id": 2,
+      "subject": "技术",
+      "image_file": "images/121fe29f930b45bf4a679a55.png",
+      "regions": [
+        {
+          "page": 11,
+          "x": 0.0505,
+          "y": 0.5663,
+          "w": 0.9173,
+          "h": 0.3689
+        }
+      ],
+      "text": "27.如图所示的手挥感应智能开关，继电器J吸合时，灯发光，J释放时，灯熄灭。手挥动一下，VD1发出的光会反射到VD2上，灯的状态发生切换。其中集成电路IC的I1输入高电平时，O1O2之间是一个接通开关，否则断开。下列关于该电路的分析中，不正确的是\n\n![图示](bbox:0.129,0.1604,0.7611,0.504|width=45)\n\nA.灯处于熄灭状态时，电容C1可能在放电\nB.电阻R6、R7的阻值应满足R6<2R7<4R6\nC.手挥动一下，灯状态切换，紧接着再挥动，灯状态可能未切换\nD.IC的O1和O2脚之间断路时，灯的状态可能闪烁",
+      "answer": "B",
+      "answer_image_file": "images/e1db7b110f95e6959da2f596.png",
+      "answer_blocks": [],
+      "difficulty": 3,
+      "question_type": "单选题",
+      "knowledge": [],
+      "analysis": "该电路先经变压器降压，再经二极管整流后滤波接三极管。三极管 VT 是共集电极接法，失去饱和状态。D 选项，由于三极管工作在放大状态，调小基极电阻会减小集电极和发射极电流，",
+      "content_blocks": [],
+      "sort_order": 6,
+      "created_at": "2026-12-07 02:09:19"
+    }
+  ],
+  "export_basket": {
+    "selectedIds": [
+      5,
+      6
+    ],
+    "exportOpts": {
+      "title": "浙江省高中技术选考专题训练卷",
+      "subtitle": "郑老师的技术课 × 知题 AI 智能题库",
+      "fileName": "浙江高中技术专题卷",
+      "pageSize": "a4",
+      "margin": 18,
+      "scale": 0.92,
+      "showNumber": true,
+      "onePerPage": false,
+      "showAnswer": true
+    }
+  }
+}

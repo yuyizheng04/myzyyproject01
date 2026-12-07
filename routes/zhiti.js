@@ -15,6 +15,11 @@ const {
 } = require('docx');
 const { db, DB_PATH, PAPERS_DIR } = require('../db/database');
 const { seedZhiti, DEFAULT_AI_SETTINGS } = require('../db/zhiti-seed');
+const {
+  safeExportBankSnapshot,
+  importBankSnapshot,
+  getBankSyncStatus
+} = require('../db/bank-sync');
 
 const router = express.Router();
 
@@ -248,6 +253,7 @@ router.post('/papers', upload.single('file'), (req, res) => {
     `).run(title, year, subject, grade, pageCount, origName, sourceType, filePath);
 
     const paper = db.prepare('SELECT *, 0 AS question_count FROM zt_papers WHERE id = ?').get(info.lastInsertRowid);
+    safeExportBankSnapshot();
     res.status(201).json({ paper });
   } catch (err) {
     res.status(500).json({ error: '导入试卷失败：' + err.message });
@@ -288,6 +294,7 @@ router.patch('/papers/:id', (req, res) => {
     SELECT p.*, (SELECT COUNT(*) FROM zt_questions q WHERE q.paper_id = p.id) AS question_count
     FROM zt_papers p WHERE p.id = ?
   `).get(id);
+  safeExportBankSnapshot();
   res.json({ paper });
 });
 
@@ -306,6 +313,7 @@ router.delete('/papers/:id', (req, res) => {
       try { fs.unlinkSync(fullPath); } catch (_) {}
     }
   }
+  safeExportBankSnapshot();
   res.json({ deleted: true });
 });
 
@@ -414,6 +422,7 @@ router.post('/questions', (req, res) => {
     FROM zt_questions q LEFT JOIN zt_papers p ON q.paper_id = p.id
     WHERE q.id = ?
   `).get(info.lastInsertRowid);
+  safeExportBankSnapshot();
   res.status(201).json({ question: formatQuestionRow(row) });
 });
 
@@ -469,6 +478,7 @@ router.patch('/questions/:id', (req, res) => {
     FROM zt_questions q LEFT JOIN zt_papers p ON q.paper_id = p.id
     WHERE q.id = ?
   `).get(id);
+  safeExportBankSnapshot();
   res.json({ question: formatQuestionRow(row) });
 });
 
@@ -484,6 +494,7 @@ router.delete('/questions/:id', (req, res) => {
       db.prepare("UPDATE zt_settings SET value = ? WHERE key = 'export_basket'").run(JSON.stringify(basket));
     }
   }
+  safeExportBankSnapshot();
   res.json({ deleted: true });
 });
 
@@ -521,6 +532,7 @@ router.put('/basket', (req, res) => {
     INSERT INTO zt_settings (key, value) VALUES ('export_basket', ?)
     ON CONFLICT(key) DO UPDATE SET value = excluded.value
   `).run(JSON.stringify(payload));
+  safeExportBankSnapshot();
   res.json(payload);
 });
 
@@ -536,6 +548,7 @@ router.post('/knowledge', (req, res) => {
   if (!name) return res.status(400).json({ error: '知识点名称不能为空' });
   db.prepare('INSERT OR IGNORE INTO zt_knowledge_points (name, subject) VALUES (?, ?)').run(name, subject);
   const list = db.prepare('SELECT * FROM zt_knowledge_points ORDER BY subject, id ASC').all();
+  safeExportBankSnapshot();
   res.status(201).json({ knowledge: list });
 });
 
@@ -578,7 +591,29 @@ router.post('/clear', (req, res) => {
   if (req.body && req.body.restoreSamples) {
     seedZhiti();
   }
+  safeExportBankSnapshot();
   res.json({ cleared: true });
+});
+
+// ==================== 3.5 脱敏题库云端同步接口 (bank-data/) ====================
+router.get('/sync/status', (req, res) => {
+  res.json(getBankSyncStatus());
+});
+
+router.post('/sync/export', (req, res) => {
+  const result = safeExportBankSnapshot();
+  if (!result) return res.status(500).json({ error: '导出题库快照失败' });
+  res.json(result);
+});
+
+router.post('/sync/import', (req, res) => {
+  try {
+    const force = Boolean(req.body && req.body.force);
+    const result = importBankSnapshot({ force });
+    res.json(result);
+  } catch (err) {
+    res.status(500).json({ error: '导入题库快照失败：' + err.message });
+  }
 });
 
 // ==================== 4. AI 辅助代理接口（兼容 DeepSeek / 通义千问 / OpenAI） ====================
@@ -654,6 +689,7 @@ router.post('/ai/recognize-question', async (req, res) => {
         .run(plainText, JSON.stringify(blocks), Number(questionId));
       const row = db.prepare('SELECT q.*, p.title AS paper_title, p.year AS paper_year, p.grade AS paper_grade FROM zt_questions q LEFT JOIN zt_papers p ON q.paper_id = p.id WHERE q.id = ?').get(Number(questionId));
       updated = formatQuestionRow(row);
+      safeExportBankSnapshot();
     }
 
     res.json({ text: plainText, blocks, question: updated });
@@ -731,6 +767,7 @@ router.post('/ai/recognize-answer', async (req, res) => {
       }
       const row = db.prepare('SELECT q.*, p.title AS paper_title, p.year AS paper_year, p.grade AS paper_grade FROM zt_questions q LEFT JOIN zt_papers p ON q.paper_id = p.id WHERE q.id = ?').get(Number(questionId));
       updated = formatQuestionRow(row);
+      safeExportBankSnapshot();
     }
     res.json({ answer: answerText, analysis: analysisText, question: updated });
   } catch (err) {
@@ -782,6 +819,7 @@ router.post('/ai/recommend-knowledge', async (req, res) => {
       db.prepare('UPDATE zt_questions SET knowledge = ? WHERE id = ?').run(JSON.stringify(tags), Number(questionId));
       const row = db.prepare('SELECT q.*, p.title AS paper_title, p.year AS paper_year, p.grade AS paper_grade FROM zt_questions q LEFT JOIN zt_papers p ON q.paper_id = p.id WHERE q.id = ?').get(Number(questionId));
       updated = formatQuestionRow(row);
+      safeExportBankSnapshot();
     }
     res.json({ knowledge: tags, question: updated });
   } catch (err) {
@@ -823,6 +861,7 @@ router.post('/ai/analyze-question', async (req, res) => {
       db.prepare('UPDATE zt_questions SET analysis = ? WHERE id = ?').run(analysis, Number(questionId));
       const row = db.prepare('SELECT q.*, p.title AS paper_title, p.year AS paper_year, p.grade AS paper_grade FROM zt_questions q LEFT JOIN zt_papers p ON q.paper_id = p.id WHERE q.id = ?').get(Number(questionId));
       updated = formatQuestionRow(row);
+      safeExportBankSnapshot();
     }
     res.json({ analysis, question: updated });
   } catch (err) {
@@ -870,6 +909,7 @@ router.post('/ai/generate-answer', async (req, res) => {
       db.prepare('UPDATE zt_questions SET answer = ? WHERE id = ?').run(answer, Number(questionId));
       const row = db.prepare('SELECT q.*, p.title AS paper_title, p.year AS paper_year, p.grade AS paper_grade FROM zt_questions q LEFT JOIN zt_papers p ON q.paper_id = p.id WHERE q.id = ?').get(Number(questionId));
       updated = formatQuestionRow(row);
+      safeExportBankSnapshot();
     }
     res.json({ answer, question: updated });
   } catch (err) {
