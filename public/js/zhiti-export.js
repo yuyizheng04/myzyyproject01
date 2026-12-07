@@ -106,11 +106,12 @@
               <button type="button" class="btn zt-fig-size-preset" data-size-qid="${opts.questionId}" data-size-idx="${idxStr}" data-size-val="75">75%</button>
               <button type="button" class="btn zt-fig-size-preset" data-size-qid="${opts.questionId}" data-size-idx="${idxStr}" data-size-val="100">100%</button>
             </div>
-            <button type="button" class="btn zt-fig-pick-btn" data-pick-fig-qid="${opts.questionId}" data-pick-fig-idx="${idxStr}">✂ 调整裁剪框</button>`
+            <button type="button" class="btn zt-fig-pick-btn" data-pick-fig-qid="${opts.questionId}" data-pick-fig-idx="${idxStr}">✂ 调整裁剪框</button>
+            <button type="button" class="btn btn-danger-soft zt-fig-del-btn" data-del-fig-qid="${opts.questionId}" data-del-fig-idx="${idxStr}">删除</button>`
           : '';
         return `<div class="zt-fig-box"${qidAttr} data-fig-idx="${idxStr}" data-bbox="${bboxStr}"><img class="zt-fig-img" style="width:${pct}%;" alt="${escapeHtml(fig.alt)}" /><div class="zt-fig-actions"><span class="zt-fig-cap">${escapeHtml(fig.alt)}</span>${sizeControls}</div></div>`;
       }
-      return `<div class="zt-fig-placeholder"${qidAttr} data-fig-idx="${idxStr}"><span>🖼 [${escapeHtml(fig.alt)}] 未指定裁剪区域</span>${opts.questionId ? `<button type="button" class="btn btn-zt zt-fig-pick-btn" data-pick-fig-qid="${opts.questionId}" data-pick-fig-idx="${idxStr}">✂ 从原图框选插图</button>` : ''}</div>`;
+      return `<div class="zt-fig-placeholder"${qidAttr} data-fig-idx="${idxStr}"><span>🖼 [${escapeHtml(fig.alt)}] 未指定裁剪区域</span>${opts.questionId ? `<div style="display:flex;gap:6px;flex-wrap:wrap;"><button type="button" class="btn btn-zt zt-fig-pick-btn" data-pick-fig-qid="${opts.questionId}" data-pick-fig-idx="${idxStr}">✂ 从原图框选插图</button><button type="button" class="btn btn-danger-soft zt-fig-del-btn" data-del-fig-qid="${opts.questionId}" data-del-fig-idx="${idxStr}">删除</button></div>` : ''}</div>`;
     });
 
     return html;

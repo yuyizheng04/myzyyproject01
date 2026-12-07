@@ -57,7 +57,7 @@
     selectedIds: [], // 组卷导出篮题目 ID 列表（保序，持久化至 SQLite）
     exportCheckedIds: [], // 组卷篮内勾选用于批量移出的题目 ID
     bankPage: 1,
-    bankPageSize: 5,
+    bankPageSize: 4,
     filters: {
       q: '',
       subject: '全部',
@@ -812,11 +812,13 @@
     };
   }
 
-  // ==================== 3. 智能题库视图（每页 5 题，上下分页） ====================
+  // ==================== 3. 智能题库视图（每页 4 题，双列网格，上下分页） ====================
   function renderBankView(elRoot) {
     const unrecognizedCount = zt.questions.filter(q => !q.text.trim() && q.image).length;
+    const unanalyzedCount = zt.questions.filter(q => (q.text || '').trim() && !(q.analysis || '').trim()).length;
+    const analyzableCount = zt.questions.filter(q => (q.text || '').trim()).length;
     const totalCount = zt.questions.length;
-    const pageSize = zt.bankPageSize || 5;
+    const pageSize = zt.bankPageSize || 4;
     const totalPages = Math.max(1, Math.ceil(totalCount / pageSize));
     zt.bankPage = Math.max(1, Math.min(totalPages, zt.bankPage || 1));
     const startIdx = (zt.bankPage - 1) * pageSize;
@@ -884,6 +886,7 @@
           </div>
           <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
             ${zt.questions.some(q => q.paper_id && Array.isArray(q.regions) && q.regions.length > 0) ? `<button class="btn" id="zt-hd-upgrade" style="padding:7px 14px;font-size:12.5px;">✨ 一键高清重绘题图 (300 DPI)</button>` : ''}
+            ${analyzableCount > 0 ? `<button class="btn" id="zt-batch-ana" style="padding:7px 14px;font-size:12.5px;">${iconMarkup('sparkles')} 一键题目理解${unanalyzedCount > 0 ? ` (${unanalyzedCount})` : ''}</button>` : ''}
             ${unrecognizedCount > 0 ? `<button class="btn btn-zt" id="zt-batch-rec" style="padding:7px 14px;font-size:12.5px;">${iconMarkup('sparkles', '#fff')} 一键批量 AI 识题 (${unrecognizedCount})</button>` : ''}
             ${zt.selectedIds.length > 0 ? `<button class="btn btn-primary-it" id="zt-go-export-now" style="padding:7px 14px;font-size:12.5px;">去组卷导出 (${zt.selectedIds.length}) →</button>` : ''}
           </div>
@@ -891,8 +894,8 @@
 
         ${buildPagerHtml('top')}
 
-        <div id="zt-q-list">
-          ${pageQuestions.length === 0 ? `<div style="padding:48px;text-align:center;color:#94a3b8;">没有符合条件的题目，可清空筛选条件、导入试卷切题或点击“手动录入新题”。</div>` : pageQuestions.map(q => {
+        <div id="zt-q-list" class="zt-q-grid">
+          ${pageQuestions.length === 0 ? `<div style="grid-column:1 / -1;padding:48px;text-align:center;color:#94a3b8;">没有符合条件的题目，可清空筛选条件、导入试卷切题或点击“手动录入新题”。</div>` : pageQuestions.map(q => {
             const isSel = zt.selectedIds.includes(q.id);
             return `
               <article class="zt-question-card ${isSel ? 'selected' : ''}">
@@ -1100,6 +1103,41 @@
       });
     }
 
+    // 一键批量 AI 题目理解（优先仅处理尚无解析的题目；若全都有则确认是否重新生成）
+    const batchAnaBtn = document.getElementById('zt-batch-ana');
+    if (batchAnaBtn) {
+      batchAnaBtn.addEventListener('click', async () => {
+        let targets = zt.questions.filter(q => (q.text || '').trim() && !(q.analysis || '').trim());
+        if (!targets.length) {
+          const allWithText = zt.questions.filter(q => (q.text || '').trim());
+          if (!allWithText.length) {
+            toastFn('当前列表中暂无已识别题干文字的题目');
+            return;
+          }
+          if (!confirm(`当前列表中的 ${allWithText.length} 道题均已有解析/题目理解，是否全部重新生成？`)) return;
+          targets = allWithText;
+        }
+        batchAnaBtn.disabled = true;
+        let ok = 0;
+        for (let i = 0; i < targets.length; i++) {
+          batchAnaBtn.textContent = `题目理解中 ${i + 1}/${targets.length}...`;
+          try {
+            await api('/api/zhiti/ai/analyze-question', {
+              method: 'POST',
+              body: JSON.stringify({ questionId: targets[i].id })
+            });
+            ok++;
+          } catch (err) {
+            toastFn(`第 #${targets[i].id} 题理解中止：${err.message}`);
+            break;
+          }
+        }
+        await refreshCoreData();
+        toastFn(`✓ 批量题目理解完成，成功 ${ok} / ${targets.length} 题`);
+        renderShell();
+      });
+    }
+
     // 一键批量 AI 识题
     const batchBtn = document.getElementById('zt-batch-rec');
     if (batchBtn) {
@@ -1188,13 +1226,69 @@
     const qImgMap = new Map(zt.questions.map(q => [q.id, q.image]));
     hydrateInlineFigures(elRoot, qid => qImgMap.get(qid) || '');
 
-    // 绑定「从原图框选插图 / 调整裁剪框」按钮 + 配图显示大小滑块/快捷比例 + 点击全屏放大
+    // 绑定「从原图框选插图 / 调整裁剪框 / 删除图示」按钮 + 配图显示大小滑块/快捷比例 + 点击全屏放大
     elRoot.querySelectorAll('.zt-fig-pick-btn').forEach(btn => {
       btn.addEventListener('click', () => {
         const qid = Number(btn.dataset.pickFigQid);
         const figIdx = Number(btn.dataset.pickFigIdx);
         const q = zt.questions.find(x => x.id === qid);
         if (q) openFigureCropModal(q, figIdx);
+      });
+    });
+
+    elRoot.querySelectorAll('.zt-fig-del-btn').forEach(btn => {
+      btn.addEventListener('click', async () => {
+        if (!confirm('确认删除这张内嵌图示？（原始整图仍会保留）')) return;
+        const qid = Number(btn.dataset.delFigQid);
+        const figIdx = Number(btn.dataset.delFigIdx);
+        const q = zt.questions.find(x => x.id === qid);
+        if (!q || !q.text) return;
+
+        let count = 0;
+        let removed = false;
+        let nextText = String(q.text).replace(/\r\n/g, '\n');
+        nextText = nextText.replace(
+          /[ \t]*!\[([^\]]*)\]\(bbox:([0-9.]+)\s*,\s*([0-9.]+)\s*,\s*([0-9.]+)\s*,\s*([0-9.]+)(?:\|width=(\d+))?\)[ \t]*\n?/g,
+          (match) => {
+            if (count++ === figIdx) {
+              removed = true;
+              return '';
+            }
+            return match;
+          }
+        );
+        if (!removed) {
+          nextText = nextText.replace(/^(?:>\s*)?\[图示\][ \t]*\n?/gm, (match) => {
+            if (count++ === figIdx) {
+              removed = true;
+              return '';
+            }
+            return match;
+          });
+        }
+        nextText = nextText.replace(/\n{3,}/g, '\n\n').trim();
+        if (!removed || nextText === q.text) return;
+
+        const scrollY = window.scrollY;
+        try {
+          const data = await api(`/api/zhiti/questions/${qid}`, {
+            method: 'PATCH',
+            body: JSON.stringify({ text: nextText })
+          });
+          if (data.question) {
+            const idx = zt.questions.findIndex(x => x.id === qid);
+            if (idx >= 0) zt.questions[idx] = data.question;
+            const allIdx = zt.allQuestions.findIndex(x => x.id === qid);
+            if (allIdx >= 0) zt.allQuestions[allIdx] = data.question;
+          } else {
+            q.text = nextText;
+          }
+          toastFn('✓ 已删除该内嵌图示');
+          renderShell();
+          window.scrollTo(0, scrollY);
+        } catch (err) {
+          toastFn('删除图示失败：' + err.message);
+        }
       });
     });
 
