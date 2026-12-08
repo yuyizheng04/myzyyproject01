@@ -5,7 +5,7 @@
   "main": "server.js",
   "scripts": {
     "start": "node server.js",
-    "dev": "node --watch server.js",
+    "dev": "node --watch-path=server.js --watch-path=routes --watch-path=db server.js",
     "seed": "node db/seed.js",
     "bank:export": "node db/bank-sync.js export",
     "bank:import": "node db/bank-sync.js import",

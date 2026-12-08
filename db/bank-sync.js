@@ -162,11 +162,24 @@ function exportBankSnapshot() {
   const basketRow = db.prepare("SELECT value FROM zt_settings WHERE key = 'export_basket'").get();
   const exportBasket = basketRow ? safeParse(basketRow.value, null) : null;
 
+  const rawSets = db.prepare(
+    'SELECT id, name, question_ids, export_opts, created_at, updated_at FROM zt_question_sets ORDER BY id ASC'
+  ).all();
+  const questionSets = rawSets.map(s => ({
+    id: s.id,
+    name: s.name || '未命名题单',
+    question_ids: safeParse(s.question_ids, []),
+    export_opts: safeParse(s.export_opts, {}),
+    created_at: s.created_at,
+    updated_at: s.updated_at
+  }));
+
   const payload = {
     knowledge_points: knowledgePoints,
     papers,
     questions,
-    export_basket: exportBasket
+    export_basket: exportBasket,
+    question_sets: questionSets
   };
   const contentHash = computePayloadHash(payload);
 
@@ -181,6 +194,7 @@ function exportBankSnapshot() {
         contentHash,
         papersCount: papers.length,
         questionsCount: questions.length,
+        questionSetsCount: questionSets.length,
         imagesCount: referencedImages.size
       };
     }
@@ -202,6 +216,7 @@ function exportBankSnapshot() {
     contentHash,
     papersCount: papers.length,
     questionsCount: questions.length,
+    questionSetsCount: questionSets.length,
     imagesCount: referencedImages.size
   };
 }
@@ -224,7 +239,8 @@ function importBankSnapshot(opts = {}) {
     knowledge_points: Array.isArray(snapshot.knowledge_points) ? snapshot.knowledge_points : [],
     papers: snapshot.papers,
     questions: snapshot.questions,
-    export_basket: snapshot.export_basket ?? null
+    export_basket: snapshot.export_basket ?? null,
+    question_sets: Array.isArray(snapshot.question_sets) ? snapshot.question_sets : []
   };
   const snapshotHash = snapshot.contentHash || computePayloadHash(payload);
   const localHash = getLocalSyncHash();
@@ -314,6 +330,23 @@ function importBankSnapshot(opts = {}) {
       db.prepare("DELETE FROM zt_settings WHERE key = 'export_basket'").run();
     }
 
+    db.prepare('DELETE FROM zt_question_sets').run();
+    const insSet = db.prepare(`
+      INSERT INTO zt_question_sets (id, name, question_ids, export_opts, created_at, updated_at)
+      VALUES (?, ?, ?, ?, ?, ?)
+    `);
+    for (const s of payload.question_sets) {
+      const nowIso = new Date().toISOString();
+      insSet.run(
+        s.id,
+        s.name || '未命名题单',
+        JSON.stringify(Array.isArray(s.question_ids) ? s.question_ids : []),
+        JSON.stringify(s.export_opts && typeof s.export_opts === 'object' ? s.export_opts : {}),
+        s.created_at || nowIso,
+        s.updated_at || s.created_at || nowIso
+      );
+    }
+
     setLocalSyncHash(snapshotHash);
   });
 
@@ -330,6 +363,7 @@ function importBankSnapshot(opts = {}) {
     contentHash: snapshotHash,
     papersCount: payload.papers.length,
     questionsCount: payload.questions.length,
+    questionSetsCount: payload.question_sets.length,
     knowledgeCount: payload.knowledge_points.length
   };
 }
@@ -373,7 +407,8 @@ function getBankSyncStatus() {
     localSyncHash: getLocalSyncHash(),
     inSync: Boolean(snapshot && snapshot.contentHash && snapshot.contentHash === getLocalSyncHash()),
     papersCount: snapshot && Array.isArray(snapshot.papers) ? snapshot.papers.length : 0,
-    questionsCount: snapshot && Array.isArray(snapshot.questions) ? snapshot.questions.length : 0
+    questionsCount: snapshot && Array.isArray(snapshot.questions) ? snapshot.questions.length : 0,
+    questionSetsCount: snapshot && Array.isArray(snapshot.question_sets) ? snapshot.question_sets.length : 0
   };
 }
 

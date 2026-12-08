@@ -18,7 +18,13 @@ const app = express();
 const PORT = process.env.PORT || 3000;
 
 app.use(express.json({ limit: '50mb' }));
-app.use(express.static(path.join(__dirname, 'public')));
+app.use(express.static(path.join(__dirname, 'public'), {
+  setHeaders(res, filePath) {
+    if (/\.(html|js|css)$/i.test(filePath)) {
+      res.setHeader('Cache-Control', 'no-cache');
+    }
+  }
+}));
 
 // 离线挂载知题所需前端库（KaTeX / PDF.js + WASM/CMap/字体 / docx-preview / JSZip / pdf-lib / PptxGenJS）
 app.use('/vendor/katex', express.static(path.join(__dirname, 'node_modules/katex/dist')));

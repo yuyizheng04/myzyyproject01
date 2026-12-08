@@ -11,7 +11,12 @@ const {
   AlignmentType,
   HeadingLevel,
   PageBreak,
-  BorderStyle
+  BorderStyle,
+  UnderlineType,
+  Table,
+  TableRow,
+  TableCell,
+  WidthType
 } = require('docx');
 const { db, DB_PATH, PAPERS_DIR } = require('../db/database');
 const { seedZhiti, DEFAULT_AI_SETTINGS } = require('../db/zhiti-seed');
@@ -77,6 +82,12 @@ function compactRecognizedMarkdown(text) {
     return `@@KEEP_CODE_${idx}@@`;
   });
 
+  // 将 AI 偶尔输出的 HTML 空白实体（如 &emsp; / &nbsp;）归一化为标准空格
+  src = src
+    .replace(/&emsp;?(?![a-zA-Z])/gi, '\u3000')
+    .replace(/&ensp;?(?![a-zA-Z])/gi, ' ')
+    .replace(/&nbsp;?(?![a-zA-Z])/gi, ' ');
+
   // 去掉选项之间（B/C/D 之前）的空行，但保留题干与选项 A 之间的一个空行
   src = src.replace(/\n[ \t]*\n+(?=[ \t]*(?:[（(]?[B-Db-d][)）]|[B-Db-d][.、．]))/g, '\n');
   src = src.replace(/([^\n])\n(?=[ \t]*(?:[（(]?A[)）]|A[.、．]))/g, '$1\n\n');
@@ -129,6 +140,10 @@ async function callAiChat(config, messages, opts = {}) {
       max_tokens: Math.max(2048, opts.maxTokens || 4096),
       stream: needStream
     };
+    // 视觉 OCR 转录类任务关闭千问/百炼深度思考，避免思考耗尽 90s 超时
+    if (opts.disableThinking && /dashscope|qwen/i.test(`${baseUrl} ${usedModel}`)) {
+      reqBody.enable_thinking = false;
+    }
     const resp = await fetch(`${baseUrl}/chat/completions`, {
       method: 'POST',
       headers: {
@@ -150,20 +165,48 @@ async function callAiChat(config, messages, opts = {}) {
     }
 
     if (needStream) {
-      const rawSse = await resp.text();
       let combined = '';
       let reasoning = '';
-      for (const line of rawSse.split(/\r?\n/)) {
-        const trimmed = line.trim();
-        if (!trimmed.startsWith('data:')) continue;
-        const payload = trimmed.slice(5).trim();
-        if (!payload || payload === '[DONE]') continue;
-        try {
-          const chunk = JSON.parse(payload);
-          const delta = chunk?.choices?.[0]?.delta;
-          if (typeof delta?.content === 'string') combined += delta.content;
-          if (typeof delta?.reasoning_content === 'string') reasoning += delta.reasoning_content;
-        } catch (_) {}
+      if (resp.body && typeof resp.body.getReader === 'function') {
+        const reader = resp.body.getReader();
+        const decoder = new TextDecoder('utf-8');
+        let buffer = '';
+        let doneStream = false;
+        while (!doneStream) {
+          const { value, done } = await reader.read();
+          if (done) break;
+          buffer += decoder.decode(value, { stream: true });
+          const lines = buffer.split(/\r?\n/);
+          buffer = lines.pop() || '';
+          for (const line of lines) {
+            const trimmed = line.trim();
+            if (!trimmed.startsWith('data:')) continue;
+            const payload = trimmed.slice(5).trim();
+            if (!payload) continue;
+            if (payload === '[DONE]') { doneStream = true; break; }
+            try {
+              const chunk = JSON.parse(payload);
+              const delta = chunk?.choices?.[0]?.delta;
+              if (typeof delta?.content === 'string') combined += delta.content;
+              if (typeof delta?.reasoning_content === 'string') reasoning += delta.reasoning_content;
+            } catch (_) {}
+          }
+        }
+        try { await reader.cancel(); } catch (_) {}
+      } else {
+        const rawSse = await resp.text();
+        for (const line of rawSse.split(/\r?\n/)) {
+          const trimmed = line.trim();
+          if (!trimmed.startsWith('data:')) continue;
+          const payload = trimmed.slice(5).trim();
+          if (!payload || payload === '[DONE]') continue;
+          try {
+            const chunk = JSON.parse(payload);
+            const delta = chunk?.choices?.[0]?.delta;
+            if (typeof delta?.content === 'string') combined += delta.content;
+            if (typeof delta?.reasoning_content === 'string') reasoning += delta.reasoning_content;
+          } catch (_) {}
+        }
       }
       const finalOut = (combined.trim() || reasoning.trim());
       if (!finalOut) throw new Error(`模型「${usedModel}」流式接口未返回有效文本内容`);
@@ -494,11 +537,52 @@ router.delete('/questions/:id', (req, res) => {
       db.prepare("UPDATE zt_settings SET value = ? WHERE key = 'export_basket'").run(JSON.stringify(basket));
     }
   }
+  // 同步从已保存题单中移除已删除的题目（不影响题单本身读取）
+  const allSets = db.prepare('SELECT id, question_ids FROM zt_question_sets').all();
+  const updSet = db.prepare('UPDATE zt_question_sets SET question_ids = ? WHERE id = ?');
+  for (const s of allSets) {
+    const qids = safeParse(s.question_ids, []);
+    if (Array.isArray(qids) && qids.includes(id)) {
+      updSet.run(JSON.stringify(qids.filter(x => x !== id)), s.id);
+    }
+  }
   safeExportBankSnapshot();
   res.json({ deleted: true });
 });
 
 // ==================== 2.5 组卷篮 SQLite 持久化 ====================
+function sanitizeOrderedQuestionIds(rawIds) {
+  const existingIds = new Set(db.prepare('SELECT id FROM zt_questions').all().map(r => r.id));
+  const list = Array.isArray(rawIds) ? rawIds.map(Number) : [];
+  const seen = new Set();
+  const result = [];
+  for (const id of list) {
+    if (existingIds.has(id) && !seen.has(id)) {
+      seen.add(id);
+      result.push(id);
+    }
+  }
+  return result;
+}
+
+function formatQuestionSetRow(row, existingIdsSet) {
+  if (!row) return null;
+  const rawIds = safeParse(row.question_ids, []);
+  const questionIds = Array.isArray(rawIds)
+    ? rawIds.map(Number).filter(id => !existingIdsSet || existingIdsSet.has(id))
+    : [];
+  const exportOpts = safeParse(row.export_opts, {});
+  return {
+    id: row.id,
+    name: row.name || '未命名题单',
+    questionIds,
+    questionCount: questionIds.length,
+    exportOpts: exportOpts && typeof exportOpts === 'object' ? exportOpts : {},
+    created_at: row.created_at,
+    updated_at: row.updated_at
+  };
+}
+
 router.get('/basket', (req, res) => {
   const row = db.prepare('SELECT value FROM zt_settings WHERE key = ?').get('export_basket');
   const saved = row ? safeParse(row.value, {}) : {};
@@ -506,27 +590,30 @@ router.get('/basket', (req, res) => {
   const selectedIds = Array.isArray(saved.selectedIds)
     ? saved.selectedIds.map(Number).filter(id => existingIds.has(id))
     : [];
+  let activeSetId = saved.activeSetId ? Number(saved.activeSetId) : null;
+  if (activeSetId) {
+    const exists = db.prepare('SELECT id FROM zt_question_sets WHERE id = ?').get(activeSetId);
+    if (!exists) activeSetId = null;
+  }
   res.json({
     selectedIds,
-    exportOpts: saved.exportOpts && typeof saved.exportOpts === 'object' ? saved.exportOpts : null
+    exportOpts: saved.exportOpts && typeof saved.exportOpts === 'object' ? saved.exportOpts : null,
+    activeSetId
   });
 });
 
 router.put('/basket', (req, res) => {
   const b = req.body || {};
-  const existingIds = new Set(db.prepare('SELECT id FROM zt_questions').all().map(r => r.id));
-  const rawIds = Array.isArray(b.selectedIds) ? b.selectedIds.map(Number) : [];
-  const seen = new Set();
-  const selectedIds = [];
-  for (const id of rawIds) {
-    if (existingIds.has(id) && !seen.has(id)) {
-      seen.add(id);
-      selectedIds.push(id);
-    }
+  const selectedIds = sanitizeOrderedQuestionIds(b.selectedIds);
+  let activeSetId = b.activeSetId ? Number(b.activeSetId) : null;
+  if (activeSetId) {
+    const exists = db.prepare('SELECT id FROM zt_question_sets WHERE id = ?').get(activeSetId);
+    if (!exists) activeSetId = null;
   }
   const payload = {
     selectedIds,
-    exportOpts: b.exportOpts && typeof b.exportOpts === 'object' ? b.exportOpts : undefined
+    exportOpts: b.exportOpts && typeof b.exportOpts === 'object' ? b.exportOpts : undefined,
+    activeSetId
   };
   db.prepare(`
     INSERT INTO zt_settings (key, value) VALUES ('export_basket', ?)
@@ -534,6 +621,69 @@ router.put('/basket', (req, res) => {
   `).run(JSON.stringify(payload));
   safeExportBankSnapshot();
   res.json(payload);
+});
+
+// ==================== 2.6 已保存题单 SQLite 持久化 ====================
+router.get('/sets', (req, res) => {
+  const existingIds = new Set(db.prepare('SELECT id FROM zt_questions').all().map(r => r.id));
+  const rows = db.prepare('SELECT * FROM zt_question_sets ORDER BY updated_at DESC, id DESC').all();
+  res.json({ sets: rows.map(r => formatQuestionSetRow(r, existingIds)) });
+});
+
+router.post('/sets', (req, res) => {
+  const b = req.body || {};
+  const exportOpts = b.exportOpts && typeof b.exportOpts === 'object' ? b.exportOpts : {};
+  const name = String(b.name || exportOpts.subtitle || exportOpts.title || '').trim() || '未命名题单';
+  const questionIds = sanitizeOrderedQuestionIds(b.questionIds);
+  const info = db.prepare(`
+    INSERT INTO zt_question_sets (name, question_ids, export_opts, created_at, updated_at)
+    VALUES (?, ?, ?, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
+  `).run(name, JSON.stringify(questionIds), JSON.stringify(exportOpts));
+  const row = db.prepare('SELECT * FROM zt_question_sets WHERE id = ?').get(info.lastInsertRowid);
+  safeExportBankSnapshot();
+  res.status(201).json({ set: formatQuestionSetRow(row) });
+});
+
+router.patch('/sets/:id', (req, res) => {
+  const id = Number(req.params.id);
+  const existing = db.prepare('SELECT * FROM zt_question_sets WHERE id = ?').get(id);
+  if (!existing) return res.status(404).json({ error: '题单不存在' });
+
+  const b = req.body || {};
+  const nextName = b.name !== undefined ? String(b.name).trim() : existing.name;
+  if (!nextName) return res.status(400).json({ error: '题单名称不能为空' });
+  const nextIds = b.questionIds !== undefined
+    ? JSON.stringify(sanitizeOrderedQuestionIds(b.questionIds))
+    : existing.question_ids;
+  const nextOpts = b.exportOpts !== undefined && typeof b.exportOpts === 'object'
+    ? JSON.stringify(b.exportOpts)
+    : existing.export_opts;
+
+  db.prepare(`
+    UPDATE zt_question_sets
+    SET name = ?, question_ids = ?, export_opts = ?, updated_at = CURRENT_TIMESTAMP
+    WHERE id = ?
+  `).run(nextName, nextIds, nextOpts, id);
+
+  const row = db.prepare('SELECT * FROM zt_question_sets WHERE id = ?').get(id);
+  safeExportBankSnapshot();
+  res.json({ set: formatQuestionSetRow(row) });
+});
+
+router.delete('/sets/:id', (req, res) => {
+  const id = Number(req.params.id);
+  db.prepare('DELETE FROM zt_question_sets WHERE id = ?').run(id);
+  // 若当前组卷篮正指向该题单，解除 activeSetId 关联，不清空当前组卷篮题目
+  const bRow = db.prepare('SELECT value FROM zt_settings WHERE key = ?').get('export_basket');
+  if (bRow) {
+    const basket = safeParse(bRow.value, {});
+    if (Number(basket.activeSetId) === id) {
+      basket.activeSetId = null;
+      db.prepare("UPDATE zt_settings SET value = ? WHERE key = 'export_basket'").run(JSON.stringify(basket));
+    }
+  }
+  safeExportBankSnapshot();
+  res.json({ deleted: true });
 });
 
 // ==================== 3. 知识点与设置 ====================
@@ -587,6 +737,7 @@ router.post('/clear', (req, res) => {
   });
   db.prepare('DELETE FROM zt_questions').run();
   db.prepare('DELETE FROM zt_papers').run();
+  db.prepare('DELETE FROM zt_question_sets').run();
   db.prepare("DELETE FROM zt_settings WHERE key = 'export_basket'").run();
   if (req.body && req.body.restoreSamples) {
     seedZhiti();
@@ -668,17 +819,18 @@ router.post('/ai/recognize-question', async (req, res) => {
     const userPrompt = [
       '请将这张试卷裁剪图中的题目严格按原样转录为 Markdown，务必遵守以下规则：',
       '1. 【代码块与缩进】凡是程序代码段（如 Python / 伪代码），必须用 ```python 和 ``` 包裹，严格保留每一行的层级缩进（每级缩进 4 个空格，尤其是 while / for / if / elif / else / def 内部语句的缩进绝不可丢失！）。',
-      '2. 【符号准确】严格区分 Python 列表与切片使用的方括号 [...]（例如 s[:k]、[2,9,6,8,5,7,4]）与集合花括号 {...}，切勿把 [ ] 误识别为 { }，也不要遗漏冒号 :。',
-      '3. 【公式规范】数学公式使用 LaTeX（行内 $...$，独立 $$...$$），但 Python 代码块内部禁止使用 $ 符号包裹。',
-      '4. 【选项紧凑排版】选择题选项 A. B. C. D. 每个选项独占一行，选项与选项之间只用单个换行符紧挨排列，禁止在选项中间插入空行；选项标号后及中英文之间保持紧凑，不要额外加空格。',
-      '5. 【配图与坐标】若题中包含电路图、流程图、三视图、机械结构图、表格等非文字图形，务必在图形对应位置单独输出一行：`![图示](bbox:x,y,w,h)`，其中 x,y 为图形左上角、w,h 为宽高的归一化坐标（范围 0.00~1.00，相对整张输入图片，可略留 0.02 边距防止裁掉元件符号和标号，例如 `![图示](bbox:0.55,0.12,0.42,0.72)`），不要只写文字描述。',
-      '6. 看不清的字写成 □，不要随意猜测。'
+      '2. 【代码方框与下划线填空】若程序代码段中包含待填空的矩形方框（空白长方框或带标号如①的方框），绝不可留空行或忽略，必须在原缩进位置单独输出一行 `[方框]`（若框内有标号如①则写 `[方框：①]`）；若代码或题干中包含带下划线的编号填空（例如下划线上的 (1)、(2)、(3) 或 ①、②），务必保留下划线写成 `___(1)___`、`___(2)___`、`___①___` 格式，不可省略下划线！',
+      '3. 【符号准确】严格区分 Python 列表与切片使用的方括号 [...]（例如 s[:k]、[2,9,6,8,5,7,4]）与集合花括号 {...}，切勿把 [ ] 误识别为 { }，也不要遗漏冒号 :。',
+      '4. 【公式规范】数学公式使用 LaTeX（行内 $...$，独立 $$...$$），但 Python 代码块及选项中的程序代码语句均禁止使用 $ 符号包裹，直接原样输出代码文本。',
+      '5. 【选项紧凑排版】选择题选项 A. B. C. D. 按顺序逐项输出（每项从 A./B./C./D. 开头，多行代码选项务必保留每行缩进），不要把 A/B/C/D 选项放进 Markdown 表格（| A. | B. |）或用 <br> 拼接，系统会自动将选项排成每行两列；单行选项之间只用单个换行符紧挨排列，禁止插入空行。',
+      '6. 【配图与坐标】若题中包含电路图、流程图、三视图、机械结构图、表格等非文字图形，务必在图形对应位置单独输出一行：`![图示](bbox:x,y,w,h)`，其中 x,y 为图形左上角、w,h 为宽高的归一化坐标（范围 0.00~1.00，相对整张输入图片，可略留 0.02 边距防止裁掉元件符号和标号，例如 `![图示](bbox:0.55,0.12,0.42,0.72)`），不要只写文字描述。',
+      '7. 看不清的字写成 □，不要随意猜测。'
     ].join('\n');
 
     const raw = await callAiChat(config, [
       { role: 'system', content: systemPrompt },
       { role: 'user', content: [{ type: 'text', text: userPrompt }, { type: 'image_url', image_url: { url: imgData } }] }
-    ], { model: (config.visionModel || '').trim() || config.model, temperature: 0, maxTokens: 4096, timeoutMs: 90000 });
+    ], { model: (config.visionModel || '').trim() || config.model, temperature: 0, maxTokens: 4096, timeoutMs: 90000, disableThinking: true });
 
     const plainText = compactRecognizedMarkdown(stripOuterMarkdownFence(raw));
     const blocks = [];
@@ -726,7 +878,7 @@ router.post('/ai/recognize-answer', async (req, res) => {
     const raw = await callAiChat(config, [
       { role: 'system', content: systemPrompt },
       { role: 'user', content: [{ type: 'text', text: '请从这张答案截图中提取参考答案（answer）和解析（analysis），按 JSON 返回：' }, { type: 'image_url', image_url: { url: imgData } }] }
-    ], { model: (config.visionModel || '').trim() || config.model, temperature: 0, maxTokens: 4096, timeoutMs: 90000 });
+    ], { model: (config.visionModel || '').trim() || config.model, temperature: 0, maxTokens: 4096, timeoutMs: 90000, disableThinking: true });
 
     const cleaned = stripOuterMarkdownFence(raw);
     let answerText = '';
@@ -970,24 +1122,37 @@ function prettifyLatex(str) {
   const clean = (e) => String(e || '')
     .replace(/\\text\{([^}]*)\}/g, '$1')
     .replace(/\\mathrm\{([^}]*)\}/g, '$1')
-    .replace(/\\varphi/g, 'φ')
-    .replace(/\\Omega/g, 'Ω')
-    .replace(/\\mu/g, 'μ')
-    .replace(/\\times/g, '×')
-    .replace(/\\cdot/g, '·')
-    .replace(/\\le/g, '≤')
-    .replace(/\\ge/g, '≥')
-    .replace(/\\neq/g, '≠')
-    .replace(/\\approx/g, '≈')
-    .replace(/\\pm/g, '±')
+    .replace(/\\varphi\b/g, 'φ')
+    .replace(/\\Omega\b/g, 'Ω')
+    .replace(/\\mu\b/g, 'μ')
+    .replace(/\\times\b/g, '×')
+    .replace(/\\cdot\b/g, '·')
+    .replace(/\\leq\b|\\le\b/g, '≤')
+    .replace(/\\geq\b|\\ge\b/g, '≥')
+    .replace(/\\neq\b|\\ne\b/g, '≠')
+    .replace(/\\approx\b/g, '≈')
+    .replace(/\\pm\b/g, '±')
+    .replace(/\\leftarrow\b|\\gets\b/g, '←')
+    .replace(/\\rightarrow\b|\\to\b/g, '→')
+    .replace(/\\cdots\b|\\dots\b/g, '…')
     .replace(/\\frac\{([^}]*)\}\{([^}]*)\}/g, '($1)/($2)')
     .replace(/_\{([^}]*)\}/g, '$1')
     .replace(/\^\{([^}]*)\}/g, '^$1')
     .replace(/\\([a-zA-Z]+)/g, '$1')
     .trim();
   return String(str || '')
+    .replace(/&emsp;?(?![a-zA-Z])/gi, '\u3000')
+    .replace(/&ensp;?(?![a-zA-Z])/gi, ' ')
+    .replace(/&nbsp;?(?![a-zA-Z])/gi, ' ')
+    .replace(/<br\s*\/?>/gi, '\n')
+    .replace(/<\/?(?:div|p|center)(?:\s+[^>]*)?>/gi, '')
+    .replace(/<\/?(?:u|sub|sup|b|i|strong|em)>/gi, '')
     .replace(/\$\$([\s\S]+?)\$\$/g, (_, e) => clean(e))
-    .replace(/\$([^$\n]+?)\$/g, (_, e) => clean(e));
+    .replace(/\$([^$\n]+?)\$/g, (_, e) => clean(e))
+    .replace(/`([^`\n]+)`/g, '$1')
+    .replace(/\*\*([^*\n]+)\*\*/g, '$1')
+    .replace(/^###\s+/gm, '')
+    .replace(/^>\s+/gm, '');
 }
 
 router.post('/export/docx', async (req, res) => {
@@ -1055,10 +1220,87 @@ router.post('/export/docx', async (req, res) => {
 
       if (q.text && q.text.trim()) {
         let inCode = false;
-        q.text.split(/\r?\n/).forEach(line => {
+        const lines = q.text.split(/\r?\n/);
+        const matchOptStart = (ln, letter) => new RegExp(`^[ \\t]*(?:[（(]?${letter}[)）]|${letter}[.、．])`).test(ln || '');
+        const isStopLn = (ln) => {
+          const t = String(ln || '').trim();
+          return Boolean(t && (/^```/.test(t) || /^!\[[^\]]*\]\(bbox:[^)]+\)$/.test(t) || /^(?:>\s*)?\[图示\]$/.test(t) || /^### /.test(t)));
+        };
+        const extractOptBlock = (startIdx) => {
+          if (!matchOptStart(lines[startIdx], 'A')) return null;
+          const seq = ['A', 'B', 'C', 'D'];
+          const items = [{ letter: 'A', lines: [lines[startIdx]] }];
+          let expectedIdx = 1;
+          let j = startIdx + 1;
+          while (j < lines.length) {
+            const ln = lines[j];
+            if (isStopLn(ln)) break;
+            if (expectedIdx < seq.length && matchOptStart(ln, seq[expectedIdx])) {
+              items.push({ letter: seq[expectedIdx], lines: [ln] });
+              expectedIdx++;
+              j++;
+              continue;
+            }
+            if (!ln.trim()) {
+              let k = j + 1;
+              while (k < lines.length && !lines[k].trim()) k++;
+              if (k < lines.length && expectedIdx < seq.length && matchOptStart(lines[k], seq[expectedIdx])) {
+                j = k;
+                continue;
+              }
+              break;
+            }
+            const curItem = items[items.length - 1];
+            if (curItem.lines.length >= 10) break;
+            if (expectedIdx >= seq.length) {
+              const prevMulti = items.length >= 2 && items.slice(0, -1).some(it => it.lines.length > 1);
+              if (!prevMulti && !/^[ \t]{2,}/.test(ln)) break;
+            }
+            curItem.lines.push(ln);
+            j++;
+          }
+          return items.length >= 2 ? { items, endIdx: j } : null;
+        };
+        const noBorder = { style: BorderStyle.NONE, size: 0, color: 'FFFFFF' };
+        const cellBorders = { top: noBorder, bottom: noBorder, left: noBorder, right: noBorder };
+        const solidBorder = { style: BorderStyle.SINGLE, size: 6, color: '000000' };
+        const gridCellBorders = { top: solidBorder, bottom: solidBorder, left: solidBorder, right: solidBorder };
+        const isMdSep = (ln) => /^\s*\|?(?:\s*:?-{2,}:?\s*\|)+\s*:?-{2,}:?\s*\|?\s*$/.test(String(ln || ''));
+        const splitMdRow = (ln) => {
+          let s = String(ln || '').trim();
+          if (s.startsWith('|')) s = s.slice(1);
+          if (s.endsWith('|')) s = s.slice(0, -1);
+          return s.split('|').map(c => c.trim());
+        };
+        const extractMdTbl = (startIdx) => {
+          if (startIdx + 1 >= lines.length) return null;
+          if (!String(lines[startIdx] || '').includes('|') || !isMdSep(lines[startIdx + 1])) return null;
+          const head = splitMdRow(lines[startIdx]);
+          if (head.length < 2) return null;
+          const rows = [head];
+          let j = startIdx + 2;
+          while (j < lines.length) {
+            const ln = String(lines[j] || '');
+            if (!ln.trim() || !ln.includes('|') || isStopLn(ln)) break;
+            const cells = splitMdRow(ln);
+            if (cells.length < 2) break;
+            rows.push(cells);
+            j++;
+          }
+          const colCount = Math.max(...rows.map(r => r.length));
+          const normRows = rows.map(r => {
+            const out = r.slice(0, colCount);
+            while (out.length < colCount) out.push('');
+            return out;
+          });
+          return { rows: normRows, colCount, endIdx: j };
+        };
+
+        for (let lineIdx = 0; lineIdx < lines.length; lineIdx++) {
+          const line = lines[lineIdx];
           if (/^```/.test(line.trim())) {
             inCode = !inCode;
-            return;
+            continue;
           }
           if (!inCode && /^!\[[^\]]*\]\(bbox:[^)]+\)$/.test(line.trim())) {
             const figItem = qFigs[figCursor++];
@@ -1075,25 +1317,176 @@ router.post('/export/docx', async (req, res) => {
               });
               embeddedInlineFig = true;
             }
-            return;
+            continue;
+          }
+          if (!inCode) {
+            const mdTbl = extractMdTbl(lineIdx);
+            if (mdTbl) {
+              const colPct = Math.floor(100 / mdTbl.colCount);
+              const tableRows = mdTbl.rows.map((r, ri) => new TableRow({
+                cantSplit: true,
+                children: r.map(cell => new TableCell({
+                  width: { size: colPct, type: WidthType.PERCENTAGE },
+                  borders: gridCellBorders,
+                  margins: { top: 40, bottom: 40, left: 60, right: 60 },
+                  children: [new Paragraph({
+                    alignment: AlignmentType.CENTER,
+                    spacing: { after: 0 },
+                    keepLines: true,
+                    children: [new TextRun({ text: prettifyLatex(cell) || ' ', bold: ri === 0, size: 19, font: 'SimSun', color: '000000' })]
+                  })]
+                }))
+              }));
+              qParaConfigs.push({
+                __node: new Table({
+                  width: { size: 100, type: WidthType.PERCENTAGE },
+                  rows: tableRows
+                })
+              });
+              lineIdx = mdTbl.endIdx - 1;
+              continue;
+            }
+            const optBlock = extractOptBlock(lineIdx);
+            if (optBlock) {
+              const buildOptCell = (item) => {
+                const paras = item
+                  ? item.lines.map(sub => new Paragraph({
+                    spacing: { after: 40 },
+                    keepLines: true,
+                    children: [new TextRun({
+                      text: prettifyLatex(sub).replace(/^ +/, m => '\u00A0'.repeat(m.length)),
+                      size: 21,
+                      font: 'SimSun',
+                      color: '000000'
+                    })]
+                  }))
+                  : [new Paragraph({ children: [] })];
+                return new TableCell({
+                  width: { size: 50, type: WidthType.PERCENTAGE },
+                  borders: cellBorders,
+                  margins: { top: 20, bottom: 20, left: 0, right: 120 },
+                  children: paras
+                });
+              };
+              const tableRows = [];
+              for (let p = 0; p < optBlock.items.length; p += 2) {
+                tableRows.push(new TableRow({
+                  cantSplit: true,
+                  children: [buildOptCell(optBlock.items[p]), buildOptCell(optBlock.items[p + 1] || null)]
+                }));
+              }
+              qParaConfigs.push({
+                __node: new Table({
+                  width: { size: 100, type: WidthType.PERCENTAGE },
+                  borders: { top: noBorder, bottom: noBorder, left: noBorder, right: noBorder, insideHorizontal: noBorder, insideVertical: noBorder },
+                  rows: tableRows
+                })
+              });
+              lineIdx = optBlock.endIdx - 1;
+              continue;
+            }
           }
           if (inCode) {
-            const indented = line.replace(/^ +/, m => '\u00A0'.repeat(m.length));
-            qParaConfigs.push({
-              spacing: { after: 30 },
-              indent: { left: 360 },
-              children: [new TextRun({ text: indented || ' ', size: 19, font: 'Consolas', color: '000000' })]
-            });
+            const boxMatch = line.match(/^([ \t]*)\[方框(?:[：:]([^\]]*))?\][ \t]*$/);
+            if (boxMatch) {
+              const leadSpaces = boxMatch[1].replace(/\t/g, '    ');
+              const label = (boxMatch[2] || '').trim();
+              const padCount = Math.max(10, Math.floor((22 - label.length) / 2));
+              const innerText = label
+                ? `${'\u00A0'.repeat(padCount)}${label}${'\u00A0'.repeat(padCount)}`
+                : '\u00A0'.repeat(24);
+              const runs = [];
+              if (leadSpaces) {
+                runs.push(new TextRun({ text: '\u00A0'.repeat(leadSpaces.length), size: 19, font: 'Consolas', color: '000000' }));
+              }
+              runs.push(new TextRun({
+                text: innerText,
+                size: 19,
+                font: 'Consolas',
+                color: '000000',
+                border: { style: BorderStyle.SINGLE, size: 8, space: 2, color: '000000' }
+              }));
+              qParaConfigs.push({
+                spacing: { before: 40, after: 50 },
+                indent: { left: 360 },
+                children: runs
+              });
+            } else {
+              const ulRe = /(?:_{2,}[ \t]*([（(]?\d+[)）]|[①-⑩])[ \t]*_{2,})|(?:\[(?:下划线|填空)[：:]([^\]]+)\])/g;
+              const indented = line.replace(/^ +/, m => '\u00A0'.repeat(m.length));
+              if (ulRe.test(indented)) {
+                ulRe.lastIndex = 0;
+                const runs = [];
+                let lastPos = 0;
+                let m;
+                while ((m = ulRe.exec(indented)) !== null) {
+                  if (m.index > lastPos) {
+                    runs.push(new TextRun({ text: indented.slice(lastPos, m.index), size: 19, font: 'Consolas', color: '000000' }));
+                  }
+                  const lbl = (m[1] || m[2] || '').trim();
+                  runs.push(new TextRun({
+                    text: `\u00A0\u00A0\u00A0\u00A0${lbl}\u00A0\u00A0\u00A0\u00A0`,
+                    size: 19,
+                    font: 'Consolas',
+                    color: '000000',
+                    underline: { type: UnderlineType.SINGLE, color: '000000' }
+                  }));
+                  lastPos = m.index + m[0].length;
+                }
+                if (lastPos < indented.length) {
+                  runs.push(new TextRun({ text: indented.slice(lastPos), size: 19, font: 'Consolas', color: '000000' }));
+                }
+                qParaConfigs.push({
+                  spacing: { after: 30 },
+                  indent: { left: 360 },
+                  children: runs
+                });
+              } else {
+                qParaConfigs.push({
+                  spacing: { after: 30 },
+                  indent: { left: 360 },
+                  children: [new TextRun({ text: indented || ' ', size: 19, font: 'Consolas', color: '000000' })]
+                });
+              }
+            }
           } else {
-            qParaConfigs.push({
-              spacing: { after: 60 },
-              children: [new TextRun({ text: prettifyLatex(line), size: 21, font: 'SimSun', color: '000000' })]
-            });
+            const isCentered = /^\s*(?:<div\s+style="\s*text-align\s*:\s*center\s*;?\s*"\s*>|<p\s+(?:align="center"|style="\s*text-align\s*:\s*center\s*;?\s*")\s*>|<center>)/i.test(line);
+            const paraAlign = isCentered ? { alignment: AlignmentType.CENTER } : {};
+            const uRe = /<u>([\s\S]*?)<\/u>/gi;
+            if (uRe.test(line)) {
+              uRe.lastIndex = 0;
+              const runs = [];
+              let lastPos = 0;
+              let m;
+              while ((m = uRe.exec(line)) !== null) {
+                if (m.index > lastPos) {
+                  runs.push(new TextRun({ text: prettifyLatex(line.slice(lastPos, m.index)), size: 21, font: 'SimSun', color: '000000' }));
+                }
+                runs.push(new TextRun({
+                  text: prettifyLatex(m[1]),
+                  size: 21,
+                  font: 'SimSun',
+                  color: '000000',
+                  underline: { type: UnderlineType.SINGLE, color: '000000' }
+                }));
+                lastPos = m.index + m[0].length;
+              }
+              if (lastPos < line.length) {
+                runs.push(new TextRun({ text: prettifyLatex(line.slice(lastPos)), size: 21, font: 'SimSun', color: '000000' }));
+              }
+              qParaConfigs.push({ ...paraAlign, spacing: { after: 60 }, children: runs });
+            } else {
+              qParaConfigs.push({
+                ...paraAlign,
+                spacing: { after: 60 },
+                children: [new TextRun({ text: prettifyLatex(line), size: 21, font: 'SimSun', color: '000000' })]
+              });
+            }
           }
-        });
+        }
       }
 
-      const img = !embeddedInlineFig ? parseDataUrlImage(q.image) : null;
+      const img = (!embeddedInlineFig && !(q.text && q.text.trim())) ? parseDataUrlImage(q.image) : null;
       if (img) {
         qParaConfigs.push({
           alignment: AlignmentType.CENTER,
@@ -1132,11 +1525,15 @@ router.post('/export/docx', async (req, res) => {
       }
 
       qParaConfigs.forEach((cfg, pIdx) => {
-        children.push(new Paragraph({
-          ...cfg,
-          keepLines: true,
-          keepNext: pIdx < qParaConfigs.length - 1
-        }));
+        if (cfg.__node) {
+          children.push(cfg.__node);
+        } else {
+          children.push(new Paragraph({
+            ...cfg,
+            keepLines: true,
+            keepNext: pIdx < qParaConfigs.length - 1
+          }));
+        }
       });
     });
 

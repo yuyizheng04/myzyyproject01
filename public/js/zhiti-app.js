@@ -5,7 +5,7 @@
  */
 (function (global) {
   const { el, txt, iconMarkup } = global.SVGKit;
-  const { renderMathHtml, hydrateInlineFigures, exportWordDocx, exportPdf, exportPptx, exportZip } = global.ZhiTiExport;
+  const { renderMathHtml, cropFigureFromImage, hydrateInlineFigures, parseFigureOpts, formatFigureTag, exportWordDocx, exportPdf, exportPptx, exportZip } = global.ZhiTiExport;
 
   const GRADES = ['高一', '高二', '高三', '七年级', '八年级', '九年级'];
   const SUBJECTS = ['技术', '信息技术', '通用技术', '其他'];
@@ -56,6 +56,8 @@
     stats: null,
     selectedIds: [], // 组卷导出篮题目 ID 列表（保序，持久化至 SQLite）
     exportCheckedIds: [], // 组卷篮内勾选用于批量移出的题目 ID
+    questionSets: [], // 数据库中已保存的题单列表
+    activeSetId: null, // 当前加载的题单 ID（null 表示新建/未存档状态）
     bankPage: 1,
     bankPageSize: 4,
     filters: {
@@ -73,6 +75,9 @@
     cutTotalPages: 1,
     cutZoom: 1.0,
     cutMode: 'question', // 'question' | 'answer'
+    cutSubject: '', // 切题时记住当前选择的学科分类（留空则跟随当前试卷）
+    cutQuestionType: '单选题',
+    cutDifficulty: 3,
     cutTargetQuestionId: null,
     cutPendingRegions: [], // [{ page, x, y, w, h, dataUrl, width, height }]
     cutPdfDoc: null,
@@ -106,6 +111,18 @@
     return data;
   }
 
+  const DEFAULT_EXPORT_OPTS = {
+    title: '浙江省高中技术选考专题训练卷',
+    subtitle: '郑老师的技术课 × 智能题库',
+    fileName: '浙江高中技术专题卷',
+    pageSize: 'a4',
+    margin: 18,
+    scale: 0.92,
+    showNumber: true,
+    onePerPage: false,
+    showAnswer: true
+  };
+
   let basketSaveTimer = null;
   function saveBasketToDb(immediate = true) {
     const doSave = () => {
@@ -113,7 +130,8 @@
         method: 'PUT',
         body: JSON.stringify({
           selectedIds: zt.selectedIds,
-          exportOpts: zt.exportOpts
+          exportOpts: zt.exportOpts,
+          activeSetId: zt.activeSetId
         })
       }).catch(() => {});
     };
@@ -122,25 +140,38 @@
     else basketSaveTimer = setTimeout(doSave, 350);
   }
 
+  async function refreshQuestionSets() {
+    const res = await api('/api/zhiti/sets');
+    zt.questionSets = res.sets || [];
+    if (zt.activeSetId && !zt.questionSets.some(s => s.id === zt.activeSetId)) {
+      zt.activeSetId = null;
+    }
+  }
+
   async function refreshCoreData() {
-    const [pRes, kRes, sRes, bRes, allQRes] = await Promise.all([
+    const [pRes, kRes, sRes, bRes, allQRes, setsRes] = await Promise.all([
       api('/api/zhiti/papers'),
       api('/api/zhiti/knowledge'),
       api('/api/zhiti/settings'),
       api('/api/zhiti/basket'),
-      api('/api/zhiti/questions')
+      api('/api/zhiti/questions'),
+      api('/api/zhiti/sets')
     ]);
     zt.papers = pRes.papers || [];
     zt.knowledge = kRes.knowledge || [];
     zt.settings = sRes.ai;
     zt.stats = sRes.stats;
     zt.allQuestions = allQRes.questions || [];
+    zt.questionSets = setsRes.sets || [];
     if (Array.isArray(bRes.selectedIds)) {
       zt.selectedIds = bRes.selectedIds;
     }
     if (bRes.exportOpts && typeof bRes.exportOpts === 'object') {
-      zt.exportOpts = { ...zt.exportOpts, ...bRes.exportOpts };
+      zt.exportOpts = { ...DEFAULT_EXPORT_OPTS, ...zt.exportOpts, ...bRes.exportOpts };
     }
+    zt.activeSetId = bRes.activeSetId && zt.questionSets.some(s => s.id === Number(bRes.activeSetId))
+      ? Number(bRes.activeSetId)
+      : null;
     await refreshQuestions();
   }
 
@@ -170,16 +201,6 @@
     hostContainer.innerHTML = `
       <div class="zt-shell">
         <div class="zt-header-bar">
-          <div>
-            <div style="font-size:20px;font-weight:900;color:var(--text-primary);display:flex;align-items:center;gap:10px;">
-              <span style="color:var(--zt-primary);">智能题库</span>
-              <span class="badge badge-neutral" style="font-weight:700;">本地 SQLite 持久化 · 服务端免跨域 AI 代理</span>
-            </div>
-            <div style="font-size:12.5px;color:var(--text-muted);margin-top:2px;">
-              支持 PDF / Word / 图片导入、SVG 跨页框选切题、视觉大模型转文字+LaTeX 公式、多维检索与 Word / PDF / PPT / ZIP 导出
-            </div>
-          </div>
-
           <div class="zt-subtabs">
             ${tabs.map(t => `
               <button class="zt-subtab ${zt.tab === t.id ? 'active' : ''}" data-zt-tab="${t.id}">
@@ -459,18 +480,26 @@
             在左侧试卷页面按住鼠标左键拖动即可绘制 SVG 选区框。可翻页继续框选多个区域，保存时自动纵向拼接为一张高清题图。
           </p>
 
-          ${zt.cutMode === 'question' ? `
+          ${zt.cutMode === 'question' ? (() => {
+            const curSubj = zt.cutSubject || activePaper.subject || '信息技术';
+            const subjList = SUBJECTS.includes(curSubj) ? SUBJECTS : [curSubj, ...SUBJECTS];
+            return `
             <div class="zt-form-grid" style="margin-bottom:12px;">
+              <div class="zt-field full">
+                <label>学科分类</label>
+                <select id="zt-cut-subj">${subjList.map(s => `<option value="${esc(s)}" ${s === curSubj ? 'selected' : ''}>${esc(s)}</option>`).join('')}</select>
+              </div>
               <div class="zt-field">
                 <label>题型</label>
-                <select id="zt-cut-qtype">${QUESTION_TYPES.map(t => `<option value="${t}">${t}</option>`).join('')}</select>
+                <select id="zt-cut-qtype">${QUESTION_TYPES.map(t => `<option value="${t}" ${t === zt.cutQuestionType ? 'selected' : ''}>${t}</option>`).join('')}</select>
               </div>
               <div class="zt-field">
                 <label>难度</label>
-                <select id="zt-cut-diff">${[1, 2, 3, 4, 5].map(d => `<option value="${d}" ${d === 3 ? 'selected' : ''}>${DIFF_LABELS[d]}</option>`).join('')}</select>
+                <select id="zt-cut-diff">${[1, 2, 3, 4, 5].map(d => `<option value="${d}" ${d === zt.cutDifficulty ? 'selected' : ''}>${DIFF_LABELS[d]}</option>`).join('')}</select>
               </div>
             </div>
-          ` : `
+          `;
+          })() : `
             <div class="zt-field" style="margin-bottom:12px;">
               <label>将答案图绑定到题目</label>
               <select id="zt-cut-ans-target">
@@ -504,10 +533,17 @@
     document.getElementById('zt-cut-paper-sel').addEventListener('change', (e) => {
       zt.cutPaperId = Number(e.target.value);
       zt.cutPage = 1;
+      zt.cutSubject = '';
       zt.cutPendingRegions = [];
       zt.cutPdfDoc = null;
       renderShell();
     });
+    const cutSubjEl = document.getElementById('zt-cut-subj');
+    if (cutSubjEl) cutSubjEl.addEventListener('change', (e) => { zt.cutSubject = e.target.value; });
+    const cutQtypeEl = document.getElementById('zt-cut-qtype');
+    if (cutQtypeEl) cutQtypeEl.addEventListener('change', (e) => { zt.cutQuestionType = e.target.value; });
+    const cutDiffEl = document.getElementById('zt-cut-diff');
+    if (cutDiffEl) cutDiffEl.addEventListener('change', (e) => { zt.cutDifficulty = Number(e.target.value) || 3; });
     document.getElementById('zt-mode-q').addEventListener('click', () => { zt.cutMode = 'question'; zt.cutPendingRegions = []; renderShell(); });
     document.getElementById('zt-mode-a').addEventListener('click', () => { zt.cutMode = 'answer'; zt.cutPendingRegions = []; renderShell(); });
     document.getElementById('zt-zoom-in').addEventListener('click', () => { zt.cutZoom = Math.min(2.2, +(zt.cutZoom + 0.1).toFixed(2)); renderShell(); });
@@ -541,22 +577,55 @@
       });
     });
 
-    // 保存切题（纵向拼接多区域）
-    document.getElementById('zt-save-cut').addEventListener('click', async () => {
-      if (!zt.cutPendingRegions.length) { toastFn('请先在试卷页面拖拽框选至少一个区域'); return; }
-      const stitched = await stitchRegions(zt.cutPendingRegions);
+    // 保存切题（纵向拼接多区域 + 等待动画 + 重复题提醒）
+    const saveCutBtn = document.getElementById('zt-save-cut');
+    const clearCutBtn = document.getElementById('zt-clear-cut');
+    const defaultSaveHtml = saveCutBtn.innerHTML;
 
+    const setCutSaving = (loading, text) => {
+      saveCutBtn.disabled = loading;
+      if (clearCutBtn) clearCutBtn.disabled = loading;
+      saveCutBtn.innerHTML = loading
+        ? `<span class="zt-spinner"></span><span>${esc(text || '正在保存...')}</span>`
+        : defaultSaveHtml;
+    };
+
+    saveCutBtn.addEventListener('click', async () => {
+      if (saveCutBtn.disabled) return;
+      if (!zt.cutPendingRegions.length) { toastFn('请先在试卷页面拖拽框选至少一个区域'); return; }
+
+      setCutSaving(true, zt.cutMode === 'question' ? '正在拼接并检测重复题...' : '正在拼接保存答案图...');
       try {
+        const stitched = await stitchRegions(zt.cutPendingRegions);
+
         if (zt.cutMode === 'question') {
+          const pendingNormRegions = zt.cutPendingRegions.map(({ page, x, y, w, h }) => ({ page, x, y, w, h }));
+          const dupMatches = await findDuplicateCutQuestions(activePaper.id, pendingNormRegions, stitched);
+          if (dupMatches.length > 0) {
+            setCutSaving(false);
+            const proceed = await confirmDuplicateCutModal(dupMatches, stitched);
+            if (!proceed) {
+              toastFn('已取消保存重复题目');
+              return;
+            }
+            setCutSaving(true, '正在合并保存为新题...');
+          } else {
+            setCutSaving(true, '正在合并保存为新题...');
+          }
+
+          const cutSubj = (document.getElementById('zt-cut-subj')?.value || zt.cutSubject || activePaper.subject || '信息技术').trim();
           const qtype = document.getElementById('zt-cut-qtype').value;
           const diff = Number(document.getElementById('zt-cut-diff').value);
+          zt.cutSubject = cutSubj;
+          zt.cutQuestionType = qtype;
+          zt.cutDifficulty = diff;
           const { question } = await api('/api/zhiti/questions', {
             method: 'POST',
             body: JSON.stringify({
               paper_id: activePaper.id,
-              subject: activePaper.subject,
+              subject: cutSubj,
               image: stitched,
-              regions: zt.cutPendingRegions.map(({ page, x, y, w, h }) => ({ page, x, y, w, h })),
+              regions: pendingNormRegions,
               question_type: qtype,
               difficulty: diff
             })
@@ -569,7 +638,12 @@
         } else {
           const targetSel = document.getElementById('zt-cut-ans-target');
           const targetId = targetSel ? Number(targetSel.value) : null;
-          if (!targetId) { toastFn('请先切出一道题目再绑定答案图'); return; }
+          if (!targetId) {
+            setCutSaving(false);
+            toastFn('请先切出一道题目再绑定答案图');
+            return;
+          }
+          setCutSaving(true, '正在绑定参考答案图...');
           await api(`/api/zhiti/questions/${targetId}`, {
             method: 'PATCH',
             body: JSON.stringify({ answer_image: stitched })
@@ -580,12 +654,208 @@
           renderShell();
         }
       } catch (err) {
-        toastFn(err.message);
+        setCutSaving(false);
+        toastFn(err.message || '保存失败，请重试');
       }
     });
 
     // 渲染试卷当前页并挂载 SVG 框选层
     await mountPaperPageCanvas(activePaper);
+  }
+
+  // 缓存题库已有图片的 24×24 灰度视觉指纹，加速重复题检测
+  const imgFingerprintCache = new Map();
+  async function getImageFingerprint(cacheKey, dataUrl) {
+    if (!dataUrl) return null;
+    if (cacheKey && imgFingerprintCache.has(cacheKey)) {
+      return imgFingerprintCache.get(cacheKey);
+    }
+    try {
+      const img = await new Promise((res, rej) => {
+        const im = new Image();
+        im.onload = () => res(im);
+        im.onerror = rej;
+        im.src = dataUrl;
+      });
+      const nw = img.naturalWidth || 1;
+      const nh = img.naturalHeight || 1;
+      const S = 24;
+      const c = document.createElement('canvas');
+      c.width = S;
+      c.height = S;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, S, S);
+      ctx.drawImage(img, 0, 0, S, S);
+      const px = ctx.getImageData(0, 0, S, S).data;
+      const gray = new Float32Array(S * S);
+      let sum = 0;
+      for (let i = 0; i < S * S; i++) {
+        const v = 0.299 * px[i * 4] + 0.587 * px[i * 4 + 1] + 0.114 * px[i * 4 + 2];
+        gray[i] = v;
+        sum += v;
+      }
+      const mean = sum / gray.length;
+      let normSq = 0;
+      for (let i = 0; i < gray.length; i++) {
+        const dv = gray[i] - mean;
+        normSq += dv * dv;
+      }
+      const fp = { aspect: nw / nh, gray, mean, norm: Math.sqrt(normSq) };
+      if (cacheKey) imgFingerprintCache.set(cacheKey, fp);
+      return fp;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  function compareFingerprints(fpA, fpB) {
+    if (!fpA || !fpB) return { mad: 255, ncc: 0, aspectDiff: 1 };
+    const aspectDiff = Math.abs(fpA.aspect - fpB.aspect) / Math.max(fpA.aspect, fpB.aspect, 0.01);
+    let absSum = 0;
+    let dot = 0;
+    for (let i = 0; i < fpA.gray.length; i++) {
+      absSum += Math.abs(fpA.gray[i] - fpB.gray[i]);
+      dot += (fpA.gray[i] - fpA.mean) * (fpB.gray[i] - fpB.mean);
+    }
+    const mad = absSum / fpA.gray.length;
+    const denom = fpA.norm * fpB.norm;
+    const ncc = denom > 1e-3 ? dot / denom : (mad < 2 ? 1 : 0);
+    return { mad, ncc, aspectDiff };
+  }
+
+  /** 检测待保存的切题是否与题库已有题目重复（同卷选区重合 + 全库图片相似度） */
+  async function findDuplicateCutQuestions(paperId, pendingRegions, stitchedDataUrl) {
+    const pool = (zt.allQuestions && zt.allQuestions.length) ? zt.allQuestions : zt.questions;
+    if (!pool || !pool.length) return [];
+
+    const matches = [];
+    const matchedIds = new Set();
+
+    // 1. 同试卷同页选区空间重合度检测
+    for (const q of pool) {
+      if (Number(q.paper_id) !== Number(paperId)) continue;
+      const regs = Array.isArray(q.regions) ? q.regions : [];
+      if (!regs.length) continue;
+      let bestScore = 0;
+      let hitPage = null;
+      for (const r1 of pendingRegions) {
+        for (const r2 of regs) {
+          if (Number(r1.page) !== Number(r2.page)) continue;
+          const ix1 = Math.max(r1.x, r2.x);
+          const iy1 = Math.max(r1.y, r2.y);
+          const ix2 = Math.min(r1.x + r1.w, r2.x + r2.w);
+          const iy2 = Math.min(r1.y + r1.h, r2.y + r2.h);
+          const iw = Math.max(0, ix2 - ix1);
+          const ih = Math.max(0, iy2 - iy1);
+          const inter = iw * ih;
+          if (inter <= 0) continue;
+          const a1 = r1.w * r1.h;
+          const a2 = r2.w * r2.h;
+          const union = a1 + a2 - inter;
+          const iou = union > 0 ? inter / union : 0;
+          const contain = Math.min(a1, a2) > 0 ? inter / Math.min(a1, a2) : 0;
+          if (iou >= 0.45 || contain >= 0.68) {
+            const score = Math.max(iou, contain);
+            if (score > bestScore) {
+              bestScore = score;
+              hitPage = r1.page;
+            }
+          }
+        }
+      }
+      if (bestScore > 0) {
+        matchedIds.add(q.id);
+        matches.push({
+          question: q,
+          score: bestScore,
+          reason: `同试卷第 ${hitPage} 页选区重合度 ${Math.round(bestScore * 100)}%`
+        });
+      }
+    }
+
+    // 2. 全库切图精确一致 / 视觉指纹相似度检测
+    const newFp = await getImageFingerprint(null, stitchedDataUrl);
+    for (const q of pool) {
+      if (matchedIds.has(q.id) || !q.image) continue;
+      if (q.image === stitchedDataUrl) {
+        matchedIds.add(q.id);
+        matches.push({
+          question: q,
+          score: 1,
+          reason: '与题库中已有切图完全一致'
+        });
+        continue;
+      }
+      if (!newFp) continue;
+      const fpKey = `${q.id}:${q.image.length}`;
+      const oldFp = await getImageFingerprint(fpKey, q.image);
+      const { mad, ncc, aspectDiff } = compareFingerprints(newFp, oldFp);
+      if (aspectDiff <= 0.14 && mad <= 12 && ncc >= 0.90) {
+        matchedIds.add(q.id);
+        matches.push({
+          question: q,
+          score: ncc,
+          reason: `切图视觉相似度高达 ${Math.round(ncc * 100)}%`
+        });
+      }
+    }
+
+    matches.sort((a, b) => b.score - a.score);
+    return matches.slice(0, 3);
+  }
+
+  /** 弹出重复题目对比提醒弹窗，返回 Promise<boolean>（true=仍要保存，false=取消） */
+  function confirmDuplicateCutModal(matches, newStitchedImg) {
+    return new Promise((resolve) => {
+      const top = matches[0];
+      const q = top.question;
+      const modalRoot = document.getElementById('modal-root');
+      modalRoot.classList.remove('hidden');
+      const extraHint = matches.length > 1
+        ? `<div style="font-size:12px;color:var(--text-muted);margin-top:4px;">另检测到相似题：${matches.slice(1).map(m => `#${m.question.id}（${esc(m.reason)}）`).join('、')}</div>`
+        : '';
+
+      modalRoot.innerHTML = `
+        <div class="modal-card" style="max-width:720px;">
+          <div class="modal-header">
+            <h3 style="font-size:17px;font-weight:900;color:#b45309;">⚠️ 检测到疑似重复题目</h3>
+            <button class="btn" id="zt-dup-close" style="padding:5px 12px;">关闭</button>
+          </div>
+
+          <div style="padding:10px 14px;border-radius:10px;background:#fffbeb;border:1px solid #fde68a;font-size:13px;color:#92400e;">
+            <div>当前框选内容与题库中 <strong>#${q.id}</strong> 高度相似：<strong>${esc(top.reason)}</strong></div>
+            ${q.paper_title ? `<div style="font-size:12px;margin-top:3px;">已有题目出处：${esc(q.paper_title)}</div>` : ''}
+            ${extraHint}
+          </div>
+
+          <div class="zt-dup-compare">
+            <div class="zt-dup-box">
+              <div style="font-size:12.5px;font-weight:800;color:var(--text-primary);">本次待保存切图</div>
+              <img src="${newStitchedImg}" alt="本次切图" />
+            </div>
+            <div class="zt-dup-box">
+              <div style="font-size:12.5px;font-weight:800;color:var(--zt-primary);">题库已有题目 #${q.id}</div>
+              ${q.image ? `<img src="${q.image}" alt="已有题目切图" />` : `<div style="padding:20px;text-align:center;color:#94a3b8;font-size:12px;">（纯文字题目）</div>`}
+              ${q.text ? `<div style="font-size:12px;color:var(--text-secondary);max-height:60px;overflow:hidden;">${esc(q.text.slice(0, 90))}</div>` : ''}
+            </div>
+          </div>
+
+          <div style="display:flex;justify-content:flex-end;gap:10px;margin-top:12px;">
+            <button class="btn btn-zt" id="zt-dup-cancel">取消保存（避免重复）</button>
+            <button class="btn" id="zt-dup-force">仍要保存为新题</button>
+          </div>
+        </div>
+      `;
+
+      const done = (val) => {
+        modalRoot.classList.add('hidden');
+        resolve(val);
+      };
+      document.getElementById('zt-dup-close').addEventListener('click', () => done(false));
+      document.getElementById('zt-dup-cancel').addEventListener('click', () => done(false));
+      document.getElementById('zt-dup-force').addEventListener('click', () => done(true));
+    });
   }
 
   async function stitchRegions(regions) {
@@ -905,7 +1175,9 @@
                       <input type="checkbox" class="zt-q-chk" data-qid="${q.id}" ${isSel ? 'checked' : ''} />
                       #${q.id}
                     </label>
-                    <span class="badge ${q.subject === '通用技术' ? 'badge-gt' : 'badge-it'}">${esc(q.subject)}</span>
+                    <select class="badge zt-badge-select ${q.subject === '通用技术' ? 'badge-gt' : 'badge-it'}" data-quick-subj="${q.id}" title="点击直接修改分类">
+                      ${(SUBJECTS.includes(q.subject) ? SUBJECTS : [q.subject, ...SUBJECTS]).map(s => `<option value="${esc(s)}" ${q.subject === s ? 'selected' : ''}>${esc(s)}</option>`).join('')}
+                    </select>
                     <span class="badge badge-neutral">${esc(q.question_type)}</span>
                     <span class="badge badge-neutral">${'★'.repeat(q.difficulty || 3)}${'☆'.repeat(5 - (q.difficulty || 3))}</span>
                     ${q.paper_title ? `<span style="font-size:12px;color:var(--text-muted);">出处：${esc(q.paper_title)}</span>` : ''}
@@ -917,7 +1189,7 @@
 
                 <div class="zt-q-body">
                   ${q.text ? `<div class="zt-q-text">${renderMathHtml(q.text, { questionId: q.id })}</div>` : `<div style="font-size:12.5px;color:#d97706;">（尚未识别文字，可点击下方「AI 识题」转为可编辑文字与 LaTeX 公式）</div>`}
-                  ${q.image ? (/!\[[^\]]*\]\(bbox:/.test(q.text || '')
+                  ${q.image ? ((q.text || '').trim()
                     ? `<details class="zt-orig-details"><summary>查看题目原始整图（备查）</summary><div class="zt-q-img-wrap" style="margin-top:6px;"><img src="${q.image}" alt="题目原图" /></div></details>`
                     : `<div class="zt-q-img-wrap"><img src="${q.image}" alt="题目原图" /></div>`) : ''}
                   ${q.answer ? `
@@ -1119,8 +1391,9 @@
         }
         batchAnaBtn.disabled = true;
         let ok = 0;
+        let lastErr = '';
         for (let i = 0; i < targets.length; i++) {
-          batchAnaBtn.textContent = `题目理解中 ${i + 1}/${targets.length}...`;
+          batchAnaBtn.innerHTML = `<span class="zt-spinner"></span><span>题目理解中 ${i + 1}/${targets.length}...</span>`;
           try {
             await api('/api/zhiti/ai/analyze-question', {
               method: 'POST',
@@ -1128,12 +1401,12 @@
             });
             ok++;
           } catch (err) {
-            toastFn(`第 #${targets[i].id} 题理解中止：${err.message}`);
+            lastErr = `第 #${targets[i].id} 题理解中止：${err.message}`;
             break;
           }
         }
         await refreshCoreData();
-        toastFn(`✓ 批量题目理解完成，成功 ${ok} / ${targets.length} 题`);
+        toastFn(lastErr ? `${lastErr}（已完成 ${ok}/${targets.length}）` : `✓ 批量题目理解完成，成功 ${ok} / ${targets.length} 题`);
         renderShell();
       });
     }
@@ -1142,11 +1415,16 @@
     const batchBtn = document.getElementById('zt-batch-rec');
     if (batchBtn) {
       batchBtn.addEventListener('click', async () => {
-        const targets = zt.questions.filter(q => !q.text.trim() && q.image);
+        const targets = zt.questions.filter(q => !(q.text || '').trim() && q.image);
+        if (!targets.length) {
+          toastFn('当前列表中没有待识别的图片题目');
+          return;
+        }
         batchBtn.disabled = true;
         let ok = 0;
+        let lastErr = '';
         for (let i = 0; i < targets.length; i++) {
-          batchBtn.textContent = `正在识别 ${i + 1}/${targets.length}...`;
+          batchBtn.innerHTML = `<span class="zt-spinner"></span><span>正在识别 ${i + 1}/${targets.length} (#${targets[i].id})...</span>`;
           try {
             await api('/api/zhiti/ai/recognize-question', {
               method: 'POST',
@@ -1154,12 +1432,12 @@
             });
             ok++;
           } catch (err) {
-            toastFn(`第 #${targets[i].id} 题识别中止：${err.message}`);
+            lastErr = `第 #${targets[i].id} 题识别失败：${err.message}`;
             break;
           }
         }
-        await refreshQuestions();
-        toastFn(`批量识别完成，成功 ${ok} / ${targets.length} 题`);
+        await refreshCoreData();
+        toastFn(lastErr ? `${lastErr}（已完成 ${ok}/${targets.length}）` : `✓ 批量识别完成，成功 ${ok} / ${targets.length} 题`);
         renderShell();
       });
     }
@@ -1201,6 +1479,45 @@
     });
     elRoot.querySelectorAll('[data-ai-ana]').forEach(btn => {
       btn.addEventListener('click', () => runAiAction(btn, '/api/zhiti/ai/analyze-question', { questionId: Number(btn.dataset.aiAna) }, '✓ AI 题目理解已生成'));
+    });
+
+    elRoot.querySelectorAll('[data-quick-subj]').forEach(sel => {
+      sel.addEventListener('change', async () => {
+        const id = Number(sel.dataset.quickSubj);
+        const nextSubj = sel.value;
+        const q = zt.questions.find(x => x.id === id);
+        if (!q || q.subject === nextSubj) return;
+        const prevSubj = q.subject;
+        sel.disabled = true;
+        sel.classList.toggle('badge-gt', nextSubj === '通用技术');
+        sel.classList.toggle('badge-it', nextSubj !== '通用技术');
+        try {
+          const data = await api(`/api/zhiti/questions/${id}`, {
+            method: 'PATCH',
+            body: JSON.stringify({ subject: nextSubj })
+          });
+          const updated = data.question || { ...q, subject: nextSubj };
+          const idx = zt.questions.findIndex(x => x.id === id);
+          if (idx >= 0) zt.questions[idx] = updated;
+          const allIdx = zt.allQuestions.findIndex(x => x.id === id);
+          if (allIdx >= 0) zt.allQuestions[allIdx] = updated;
+          toastFn(`✓ #${id} 分类已修改为「${nextSubj}」`);
+          if (zt.filters.subject !== '全部' && zt.filters.subject !== nextSubj) {
+            const y = window.scrollY;
+            await refreshQuestions();
+            renderShell();
+            window.scrollTo(0, y);
+            return;
+          }
+        } catch (err) {
+          sel.value = prevSubj;
+          sel.classList.toggle('badge-gt', prevSubj === '通用技术');
+          sel.classList.toggle('badge-it', prevSubj !== '通用技术');
+          toastFn('修改分类失败：' + err.message);
+        } finally {
+          sel.disabled = false;
+        }
+      });
     });
 
     elRoot.querySelectorAll('[data-edit-q]').forEach(btn => {
@@ -1248,7 +1565,7 @@
         let removed = false;
         let nextText = String(q.text).replace(/\r\n/g, '\n');
         nextText = nextText.replace(
-          /[ \t]*!\[([^\]]*)\]\(bbox:([0-9.]+)\s*,\s*([0-9.]+)\s*,\s*([0-9.]+)\s*,\s*([0-9.]+)(?:\|width=(\d+))?\)[ \t]*\n?/g,
+          /[ \t]*!\[([^\]]*)\]\(bbox:([0-9.]+)\s*,\s*([0-9.]+)\s*,\s*([0-9.]+)\s*,\s*([0-9.]+)((?:\|[a-zA-Z0-9_]+=[^|)]+)*)\)[ \t]*\n?/g,
           (match) => {
             if (count++ === figIdx) {
               removed = true;
@@ -1292,14 +1609,20 @@
       });
     });
 
-    async function persistFigureWidth(qid, figIdx, pct) {
+    async function persistFigureOpts(qid, figIdx, patch = {}) {
       const q = zt.questions.find(x => x.id === qid);
       if (!q || !q.text) return;
       let count = 0;
-      const pattern = /!\[([^\]]*)\]\(bbox:([0-9.,\s]+)(?:\|width=\d+)?\)|^(?:>\s*)?\[图示\]\s*$/gm;
-      const nextText = q.text.replace(pattern, (match, alt, coords) => {
+      const pattern = /!\[([^\]]*)\]\(bbox:([0-9.,\s]+)((?:\|[a-zA-Z0-9_]+=[^|)]+)*)\)|^(?:>\s*)?\[图示\]\s*$/gm;
+      const nextText = q.text.replace(pattern, (match, alt, coords, paramStr) => {
         if (count++ === figIdx && coords) {
-          return `![${alt || '图示'}](bbox:${coords.trim()}|width=${pct})`;
+          const cur = parseFigureOpts(paramStr);
+          const merged = {
+            widthPct: patch.widthPct !== undefined ? patch.widthPct : cur.widthPct,
+            hasWidth: patch.hasWidth !== undefined ? patch.hasWidth : cur.hasWidth,
+            darken: patch.darken !== undefined ? patch.darken : cur.darken
+          };
+          return formatFigureTag(alt || '图示', coords, merged);
         }
         return match;
       });
@@ -1313,9 +1636,37 @@
           body: JSON.stringify({ text: nextText })
         });
       } catch (err) {
-        toastFn('保存图片大小失败：' + err.message);
+        toastFn('保存图片设置失败：' + err.message);
       }
     }
+
+    function persistFigureWidth(qid, figIdx, pct) {
+      return persistFigureOpts(qid, figIdx, { widthPct: pct, hasWidth: true });
+    }
+
+    elRoot.querySelectorAll('.zt-fig-darken-btn').forEach(btn => {
+      btn.addEventListener('click', async () => {
+        const qid = Number(btn.dataset.darkenQid);
+        const figIdx = Number(btn.dataset.darkenIdx);
+        const lv = Number(btn.dataset.darkenVal) || 0;
+        const box = btn.closest('.zt-fig-box');
+        if (!box) return;
+        const img = box.querySelector('.zt-fig-img');
+        const bbox = (box.dataset.bbox || '').split(',').map(Number);
+        const q = zt.questions.find(x => x.id === qid);
+        if (!q || !q.image || bbox.length !== 4) return;
+
+        box.dataset.darken = String(lv);
+        box.querySelectorAll('.zt-fig-darken-btn').forEach(b => {
+          b.classList.toggle('active', Number(b.dataset.darkenVal) === lv);
+        });
+        try {
+          const cropped = await cropFigureFromImage(q.image, bbox, { darken: lv });
+          if (cropped && img) img.src = cropped;
+        } catch (_) {}
+        await persistFigureOpts(qid, figIdx, { darken: lv });
+      });
+    });
 
     elRoot.querySelectorAll('.zt-fig-size-slider').forEach(slider => {
       const box = slider.closest('.zt-fig-box');
@@ -1783,19 +2134,20 @@
 
     saveBtn.addEventListener('click', async () => {
       if (!chosenBbox) return;
-      const newTag = `![图示](bbox:${chosenBbox.join(',')})`;
-      // 替换文本中第 figIndex 个图示标签（支持 ![...](bbox:...) 和旧版 > [图示]）
+      const coordsStr = chosenBbox.join(',');
+      // 替换文本中第 figIndex 个图示标签（支持 ![...](bbox:...) 和旧版 > [图示]，保留原有 width/darken 参数）
       let count = 0;
-      const pattern = /!\[[^\]]*\]\(bbox:[^)]+\)|^(?:>\s*)?\[图示\]\s*$/gm;
+      const pattern = /!\[([^\]]*)\]\(bbox:[0-9.,\s]+((?:\|[a-zA-Z0-9_]+=[^|)]+)*)\)|^(?:>\s*)?\[图示\]\s*$/gm;
       let replaced = false;
-      const nextText = (question.text || '').replace(pattern, (match) => {
+      const nextText = (question.text || '').replace(pattern, (match, alt, paramStr) => {
         if (count++ === figIndex) {
           replaced = true;
-          return newTag;
+          const prevOpts = parseFigureOpts(paramStr);
+          return formatFigureTag(alt || '图示', coordsStr, prevOpts);
         }
         return match;
       });
-      const finalText = replaced ? nextText : `${question.text || ''}\n${newTag}`;
+      const finalText = replaced ? nextText : `${question.text || ''}\n${formatFigureTag('图示', coordsStr, {})}`;
       try {
         await api(`/api/zhiti/questions/${question.id}`, {
           method: 'PATCH',
@@ -1891,6 +2243,31 @@
         answer: document.getElementById('m-ans').value,
         analysis: document.getElementById('m-ana').value
       };
+      const saveModalBtn = document.getElementById('zt-modal-save');
+      if (isNew) {
+        const normTxt = (s) => String(s || '')
+          .replace(/!\[[^\]]*\]\(bbox:[^)]+\)/g, '')
+          .replace(/[\s\p{P}]/gu, '')
+          .toLowerCase();
+        const curNorm = normTxt(payload.text);
+        if (curNorm.length >= 12) {
+          const pool = (zt.allQuestions && zt.allQuestions.length) ? zt.allQuestions : zt.questions;
+          const dup = pool.find(item => {
+            const oldNorm = normTxt(item.text);
+            if (oldNorm.length < 12) return false;
+            return oldNorm === curNorm || (oldNorm.length >= 20 && (oldNorm.includes(curNorm) || curNorm.includes(oldNorm)));
+          });
+          if (dup) {
+            if (!confirm(`检测到题库中已有高度相似的题目 #${dup.id}，确认仍要作为新题保存吗？`)) {
+              return;
+            }
+          }
+        }
+      }
+      if (saveModalBtn) {
+        saveModalBtn.disabled = true;
+        saveModalBtn.innerHTML = '<span class="zt-spinner"></span><span>保存中...</span>';
+      }
       try {
         if (isNew) {
           await api('/api/zhiti/questions', { method: 'POST', body: JSON.stringify(payload) });
@@ -1903,6 +2280,10 @@
         await refreshCoreData();
         renderShell();
       } catch (err) {
+        if (saveModalBtn) {
+          saveModalBtn.disabled = false;
+          saveModalBtn.textContent = '保存到本地 SQLite 题库';
+        }
         toastFn(err.message);
       }
     });
@@ -1917,54 +2298,120 @@
     zt.exportCheckedIds = zt.exportCheckedIds.filter(id => validSelectedSet.has(id));
     const allChecked = selectedQuestions.length > 0 && zt.exportCheckedIds.length === selectedQuestions.length;
     const o = zt.exportOpts;
+    const activeSet = zt.activeSetId ? zt.questionSets.find(s => s.id === zt.activeSetId) || null : null;
+
+    const fmtSetTime = (ts) => {
+      if (!ts) return '';
+      const d = new Date(String(ts).includes('T') ? ts : String(ts).replace(' ', 'T') + 'Z');
+      if (Number.isNaN(d.getTime())) return String(ts).slice(5, 16);
+      const mm = String(d.getMonth() + 1).padStart(2, '0');
+      const dd = String(d.getDate()).padStart(2, '0');
+      const hh = String(d.getHours()).padStart(2, '0');
+      const mi = String(d.getMinutes()).padStart(2, '0');
+      return `${mm}-${dd} ${hh}:${mi}`;
+    };
 
     elRoot.innerHTML = `
       <div class="zt-export-grid">
-        <div class="zt-card">
-          <h3 style="font-size:16px;font-weight:800;margin-bottom:14px;">试卷版式与导出参数</h3>
-          <div class="zt-form-grid">
-            <div class="zt-field full">
-              <label>试卷主标题</label>
-              <input id="ex-title" type="text" value="${esc(o.title)}" />
+        <div class="zt-export-sidebar">
+          <div class="zt-card">
+            <h3 style="font-size:16px;font-weight:800;margin-bottom:10px;">试卷版式与导出参数</h3>
+
+            <div class="zt-set-status ${activeSet ? 'is-loaded' : ''}">
+              <div style="font-size:12px;color:var(--text-secondary);line-height:1.45;">
+                ${activeSet
+                  ? `当前题单：<strong style="color:var(--zt-primary);">${esc(activeSet.name)}</strong>`
+                  : '当前状态：<strong>新建题单（未存档）</strong>'}
+              </div>
+              <div class="zt-set-status-btns">
+                ${activeSet
+                  ? `<button class="btn btn-zt" id="btn-set-update" style="padding:4px 10px;font-size:12px;">💾 保存更新</button>
+                     <button class="btn" id="btn-set-save-new" style="padding:4px 10px;font-size:12px;">📑 另存为新题单</button>`
+                  : `<button class="btn btn-zt" id="btn-set-save-new" style="padding:4px 10px;font-size:12px;">💾 保存题单到数据库</button>`}
+                <button class="btn" id="btn-set-create-blank" style="padding:4px 10px;font-size:12px;">＋ 新建题单</button>
+              </div>
             </div>
-            <div class="zt-field full">
-              <label>副标题</label>
-              <input id="ex-sub" type="text" value="${esc(o.subtitle)}" />
+
+            <div class="zt-form-grid">
+              <div class="zt-field full">
+                <label>试卷主标题</label>
+                <input id="ex-title" type="text" value="${esc(o.title)}" />
+              </div>
+              <div class="zt-field full">
+                <label>副标题</label>
+                <input id="ex-sub" type="text" value="${esc(o.subtitle)}" />
+              </div>
+              <div class="zt-field full">
+                <label>导出文件名</label>
+                <input id="ex-file" type="text" value="${esc(o.fileName)}" />
+              </div>
+              <div class="zt-field">
+                <label>纸张尺寸</label>
+                <select id="ex-size">
+                  <option value="a4" ${o.pageSize === 'a4' ? 'selected' : ''}>A4 (210×297mm)</option>
+                  <option value="letter" ${o.pageSize === 'letter' ? 'selected' : ''}>Letter</option>
+                </select>
+              </div>
+              <div class="zt-field">
+                <label>页边距 (mm)</label>
+                <input id="ex-margin" type="number" value="${o.margin}" min="8" max="35" />
+              </div>
             </div>
-            <div class="zt-field full">
-              <label>导出文件名</label>
-              <input id="ex-file" type="text" value="${esc(o.fileName)}" />
+
+            <div style="display:flex;flex-direction:column;gap:8px;font-size:13.5px;margin-bottom:14px;">
+              <label style="display:flex;align-items:center;gap:8px;cursor:pointer;">
+                <input type="checkbox" id="ex-num" ${o.showNumber ? 'checked' : ''} /> 自动添加题号（1. 2. 3. ...）
+              </label>
+              <label style="display:flex;align-items:center;gap:8px;cursor:pointer;">
+                <input type="checkbox" id="ex-ans" ${o.showAnswer ? 'checked' : ''} /> 附带参考答案与 AI 题目理解
+              </label>
+              <label style="display:flex;align-items:center;gap:8px;cursor:pointer;">
+                <input type="checkbox" id="ex-one" ${o.onePerPage ? 'checked' : ''} /> 一题一页（适合课堂投屏讲解）
+              </label>
             </div>
-            <div class="zt-field">
-              <label>纸张尺寸</label>
-              <select id="ex-size">
-                <option value="a4" ${o.pageSize === 'a4' ? 'selected' : ''}>A4 (210×297mm)</option>
-                <option value="letter" ${o.pageSize === 'letter' ? 'selected' : ''}>Letter</option>
-              </select>
-            </div>
-            <div class="zt-field">
-              <label>页边距 (mm)</label>
-              <input id="ex-margin" type="number" value="${o.margin}" min="8" max="35" />
+
+            <div class="zt-export-btns">
+              <button class="btn btn-primary-it" id="btn-exp-docx" style="justify-content:center;">导出 Word (.docx)</button>
+              <button class="btn btn-zt" id="btn-exp-pdf" style="justify-content:center;">导出 PDF (.pdf)</button>
+              <button class="btn btn-primary-gt" id="btn-exp-ppt" style="justify-content:center;">导出 PPT (.pptx)</button>
+              <button class="btn" id="btn-exp-zip" style="justify-content:center;">导出素材包 (.zip)</button>
             </div>
           </div>
 
-          <div style="display:flex;flex-direction:column;gap:8px;font-size:13.5px;margin-bottom:14px;">
-            <label style="display:flex;align-items:center;gap:8px;cursor:pointer;">
-              <input type="checkbox" id="ex-num" ${o.showNumber ? 'checked' : ''} /> 自动添加题号（1. 2. 3. ...）
-            </label>
-            <label style="display:flex;align-items:center;gap:8px;cursor:pointer;">
-              <input type="checkbox" id="ex-ans" ${o.showAnswer ? 'checked' : ''} /> 附带参考答案与 AI 题目理解
-            </label>
-            <label style="display:flex;align-items:center;gap:8px;cursor:pointer;">
-              <input type="checkbox" id="ex-one" ${o.onePerPage ? 'checked' : ''} /> 一题一页（适合课堂投屏讲解）
-            </label>
-          </div>
-
-          <div class="zt-export-btns">
-            <button class="btn btn-primary-it" id="btn-exp-docx" style="justify-content:center;">导出 Word (.docx)</button>
-            <button class="btn btn-zt" id="btn-exp-pdf" style="justify-content:center;">导出 PDF (.pdf)</button>
-            <button class="btn btn-primary-gt" id="btn-exp-ppt" style="justify-content:center;">导出 PPT (.pptx)</button>
-            <button class="btn" id="btn-exp-zip" style="justify-content:center;">导出素材包 (.zip)</button>
+          <div class="zt-card">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+              <h3 style="font-size:15px;font-weight:800;">已保存题单（${zt.questionSets.length} 份）</h3>
+              <span style="font-size:11.5px;color:var(--text-muted);">独立存档 · 随时读取</span>
+            </div>
+            ${zt.questionSets.length === 0 ? `
+              <div style="padding:18px 12px;text-align:center;color:#94a3b8;font-size:12.5px;border:1px dashed var(--border-subtle);border-radius:10px;">
+                暂无已保存题单。<br/>选好题目后点击上方「💾 保存题单到数据库」，新建题单不会影响旧题单读取。
+              </div>
+            ` : `
+              <div class="zt-saved-sets-list">
+                ${zt.questionSets.map(s => {
+                  const isCurrent = activeSet && activeSet.id === s.id;
+                  return `
+                    <div class="zt-saved-set-item ${isCurrent ? 'active' : ''}">
+                      <div style="min-width:0;flex:1;">
+                        <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+                          <strong style="font-size:13px;color:var(--text-primary);word-break:break-all;">${esc(s.name)}</strong>
+                          ${isCurrent ? `<span class="badge" style="background:var(--zt-primary);color:#fff;font-size:10.5px;">当前</span>` : ''}
+                        </div>
+                        <div style="font-size:11.5px;color:var(--text-muted);margin-top:3px;">
+                          共 ${s.questionCount} 题 · ${esc(fmtSetTime(s.updated_at || s.created_at))}
+                        </div>
+                      </div>
+                      <div style="display:flex;gap:4px;flex-shrink:0;">
+                        <button class="btn ${isCurrent ? '' : 'btn-zt'}" data-load-set="${s.id}" style="padding:3px 8px;font-size:11.5px;">读取</button>
+                        <button class="btn" data-rename-set="${s.id}" style="padding:3px 7px;font-size:11.5px;">改名</button>
+                        <button class="btn btn-danger-soft" data-del-set="${s.id}" style="padding:3px 7px;font-size:11.5px;">删除</button>
+                      </div>
+                    </div>
+                  `;
+                }).join('')}
+              </div>
+            `}
           </div>
         </div>
 
@@ -1999,8 +2446,14 @@
                   <input type="checkbox" class="ex-item-chk" data-ex-id="${q.id}" ${isChecked ? 'checked' : ''} style="width:17px;height:17px;accent-color:var(--zt-primary);cursor:pointer;" />
                 </label>
                 <div style="min-width:0;flex:1;">
-                  <div style="font-weight:800;font-size:13.5px;margin-bottom:4px;">
-                    第 ${idx + 1} 题 · <span class="badge ${q.subject === '通用技术' ? 'badge-gt' : 'badge-it'}">${esc(q.subject)}</span> <span class="badge badge-neutral">${esc(q.question_type)}</span>
+                  <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-weight:800;font-size:13.5px;margin-bottom:4px;">
+                    <span>第 ${idx + 1} 题 ·</span>
+                    <select class="badge zt-badge-select ${q.subject === '通用技术' ? 'badge-gt' : 'badge-it'}" data-quick-subj="${q.id}" title="点击直接修改分类">
+                      ${(SUBJECTS.includes(q.subject) ? SUBJECTS : [q.subject, ...SUBJECTS]).map(s => `<option value="${esc(s)}" ${q.subject === s ? 'selected' : ''}>${esc(s)}</option>`).join('')}
+                    </select>
+                    <span class="badge badge-neutral">${esc(q.question_type)}</span>
+                    <span class="badge badge-neutral" title="数据库题目编号">题库 #${q.id}</span>
+                    <button type="button" class="btn" data-edit-sel="${q.id}" style="padding:2px 9px;font-size:11.5px;">✎ 编辑</button>
                   </div>
                   <div style="font-size:13px;color:var(--text-secondary);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">
                     ${esc((q.text || '[切图题目 #' + q.id + ']').replace(/\n/g, ' '))}
@@ -2035,6 +2488,151 @@
     });
     ['ex-size', 'ex-num', 'ex-ans', 'ex-one'].forEach(id => {
       document.getElementById(id).addEventListener('change', () => syncOpts(true));
+    });
+
+    // 题单存档操作：保存为新题单 / 更新当前题单 / 新建空白题单 / 读取 / 重命名 / 删除
+    const saveNewBtn = document.getElementById('btn-set-save-new');
+    if (saveNewBtn) {
+      saveNewBtn.addEventListener('click', async () => {
+        syncOpts(false);
+        if (!selectedQuestions.length) {
+          toastFn('请先选择至少一道题目再保存题单');
+          return;
+        }
+        const suggested = (zt.exportOpts.subtitle && zt.exportOpts.subtitle.trim())
+          || (zt.exportOpts.title && zt.exportOpts.title.trim())
+          || `题单 ${zt.questionSets.length + 1}`;
+        const name = prompt('请输入新题单名称（将以独立记录存入数据库，不会覆盖旧题单）：', suggested);
+        if (name === null) return;
+        const cleanName = name.trim();
+        if (!cleanName) { toastFn('题单名称不能为空'); return; }
+        try {
+          const res = await api('/api/zhiti/sets', {
+            method: 'POST',
+            body: JSON.stringify({
+              name: cleanName,
+              questionIds: zt.selectedIds,
+              exportOpts: { ...zt.exportOpts }
+            })
+          });
+          await refreshQuestionSets();
+          zt.activeSetId = res.set ? res.set.id : null;
+          saveBasketToDb(true);
+          toastFn(`✓ 已保存新题单「${cleanName}」（共 ${zt.selectedIds.length} 题）`);
+          renderShell();
+        } catch (err) {
+          toastFn('保存题单失败：' + err.message);
+        }
+      });
+    }
+
+    const updateSetBtn = document.getElementById('btn-set-update');
+    if (updateSetBtn && activeSet) {
+      updateSetBtn.addEventListener('click', async () => {
+        syncOpts(false);
+        if (!selectedQuestions.length) {
+          toastFn('当前题单为空，无法保存更新');
+          return;
+        }
+        try {
+          await api(`/api/zhiti/sets/${activeSet.id}`, {
+            method: 'PATCH',
+            body: JSON.stringify({
+              questionIds: zt.selectedIds,
+              exportOpts: { ...zt.exportOpts }
+            })
+          });
+          await refreshQuestionSets();
+          saveBasketToDb(true);
+          toastFn(`✓ 已更新题单「${activeSet.name}」（共 ${zt.selectedIds.length} 题）`);
+          renderShell();
+        } catch (err) {
+          toastFn('更新题单失败：' + err.message);
+        }
+      });
+    }
+
+    const newBlankBtn = document.getElementById('btn-set-create-blank');
+    if (newBlankBtn) {
+      newBlankBtn.addEventListener('click', () => {
+        if (!activeSet && zt.selectedIds.length > 0) {
+          if (!confirm('当前组卷篮尚未保存为题单，新建空白题单会清空当前临时列表（不会影响已保存的旧题单）。是否继续？')) {
+            return;
+          }
+        }
+        zt.activeSetId = null;
+        zt.selectedIds = [];
+        zt.exportCheckedIds = [];
+        zt.exportOpts = {
+          ...DEFAULT_EXPORT_OPTS,
+          title: zt.exportOpts.title || DEFAULT_EXPORT_OPTS.title,
+          subtitle: ''
+        };
+        saveBasketToDb(true);
+        toastFn('✓ 已新建空白题单，已保存的旧题单不受影响');
+        renderShell();
+      });
+    }
+
+    elRoot.querySelectorAll('[data-load-set]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const id = Number(btn.dataset.loadSet);
+        const target = zt.questionSets.find(s => s.id === id);
+        if (!target) return;
+        zt.activeSetId = target.id;
+        zt.selectedIds = Array.isArray(target.questionIds) ? [...target.questionIds] : [];
+        zt.exportCheckedIds = [];
+        if (target.exportOpts && typeof target.exportOpts === 'object') {
+          zt.exportOpts = { ...DEFAULT_EXPORT_OPTS, ...target.exportOpts };
+        }
+        saveBasketToDb(true);
+        toastFn(`✓ 已读取题单「${target.name}」（共 ${zt.selectedIds.length} 题）`);
+        renderShell();
+      });
+    });
+
+    elRoot.querySelectorAll('[data-rename-set]').forEach(btn => {
+      btn.addEventListener('click', async () => {
+        const id = Number(btn.dataset.renameSet);
+        const target = zt.questionSets.find(s => s.id === id);
+        if (!target) return;
+        const nextName = prompt('请输入新的题单名称：', target.name);
+        if (nextName === null) return;
+        const clean = nextName.trim();
+        if (!clean || clean === target.name) return;
+        try {
+          await api(`/api/zhiti/sets/${id}`, {
+            method: 'PATCH',
+            body: JSON.stringify({ name: clean })
+          });
+          await refreshQuestionSets();
+          toastFn(`✓ 已重命名为「${clean}」`);
+          renderShell();
+        } catch (err) {
+          toastFn('重命名失败：' + err.message);
+        }
+      });
+    });
+
+    elRoot.querySelectorAll('[data-del-set]').forEach(btn => {
+      btn.addEventListener('click', async () => {
+        const id = Number(btn.dataset.delSet);
+        const target = zt.questionSets.find(s => s.id === id);
+        if (!target) return;
+        if (!confirm(`确认从数据库删除题单「${target.name}」？（题库中的题目本身不会被删除）`)) return;
+        try {
+          await api(`/api/zhiti/sets/${id}`, { method: 'DELETE' });
+          if (zt.activeSetId === id) {
+            zt.activeSetId = null;
+            saveBasketToDb(true);
+          }
+          await refreshQuestionSets();
+          toastFn(`✓ 已删除题单「${target.name}」`);
+          renderShell();
+        } catch (err) {
+          toastFn('删除题单失败：' + err.message);
+        }
+      });
     });
 
     document.getElementById('ex-pick-modal').addEventListener('click', () => {
@@ -2115,6 +2713,48 @@
           [zt.selectedIds[i + 1], zt.selectedIds[i]] = [zt.selectedIds[i], zt.selectedIds[i + 1]];
           saveBasketToDb(true);
           renderShell();
+        }
+      });
+    });
+    elRoot.querySelectorAll('[data-edit-sel]').forEach(b => {
+      b.addEventListener('click', () => {
+        const id = Number(b.dataset.editSel);
+        const target = qMap.get(id);
+        if (target) {
+          syncOpts(true);
+          openQuestionModal(target);
+        }
+      });
+    });
+    elRoot.querySelectorAll('[data-quick-subj]').forEach(sel => {
+      sel.addEventListener('change', async () => {
+        const id = Number(sel.dataset.quickSubj);
+        const nextSubj = sel.value;
+        const target = qMap.get(id);
+        if (!target || target.subject === nextSubj) return;
+        const prevSubj = target.subject;
+        sel.disabled = true;
+        sel.classList.toggle('badge-gt', nextSubj === '通用技术');
+        sel.classList.toggle('badge-it', nextSubj !== '通用技术');
+        try {
+          const data = await api(`/api/zhiti/questions/${id}`, {
+            method: 'PATCH',
+            body: JSON.stringify({ subject: nextSubj })
+          });
+          const updated = data.question || { ...target, subject: nextSubj };
+          const idx = zt.questions.findIndex(x => x.id === id);
+          if (idx >= 0) zt.questions[idx] = updated;
+          const allIdx = zt.allQuestions.findIndex(x => x.id === id);
+          if (allIdx >= 0) zt.allQuestions[allIdx] = updated;
+          qMap.set(id, updated);
+          toastFn(`✓ #${id} 分类已修改为「${nextSubj}」`);
+        } catch (err) {
+          sel.value = prevSubj;
+          sel.classList.toggle('badge-gt', prevSubj === '通用技术');
+          sel.classList.toggle('badge-it', prevSubj !== '通用技术');
+          toastFn('修改分类失败：' + err.message);
+        } finally {
+          sel.disabled = false;
         }
       });
     });
@@ -2310,39 +2950,78 @@
     });
 
     addBtn.addEventListener('click', async () => {
-      let added = 0;
-      checked.forEach(id => {
-        if (!zt.selectedIds.includes(id)) { zt.selectedIds.push(id); added++; }
-      });
-      await api('/api/zhiti/basket', { method: 'PUT', body: JSON.stringify({ selectedIds: zt.selectedIds, exportOpts: zt.exportOpts }) });
-      await refreshCoreData();
-      close();
-      toastFn(`✓ 已批量加入 ${added} 道新题到组卷篮并保存至数据库（当前共 ${zt.selectedIds.length} 题）`);
-      renderShell();
+      if (addBtn.disabled || checked.size === 0) return;
+      const pickedCount = checked.size;
+      addBtn.disabled = true;
+      rmBtn.disabled = true;
+      delBtn.disabled = true;
+      addBtn.innerHTML = `<span class="zt-spinner"></span><span>正在加入组卷篮 (${pickedCount})...</span>`;
+      try {
+        let added = 0;
+        checked.forEach(id => {
+          if (!zt.selectedIds.includes(id)) { zt.selectedIds.push(id); added++; }
+        });
+        await api('/api/zhiti/basket', {
+          method: 'PUT',
+          body: JSON.stringify({ selectedIds: zt.selectedIds, exportOpts: zt.exportOpts, activeSetId: zt.activeSetId })
+        });
+        await refreshCoreData();
+        close();
+        toastFn(`✓ 已批量加入 ${added} 道新题到组卷篮并保存至数据库（当前共 ${zt.selectedIds.length} 题）`);
+        renderShell();
+      } catch (err) {
+        updateFooterAndHeader();
+        toastFn('加入组卷篮失败：' + err.message);
+      }
     });
 
     rmBtn.addEventListener('click', async () => {
-      const before = zt.selectedIds.length;
-      zt.selectedIds = zt.selectedIds.filter(id => !checked.has(id));
-      zt.exportCheckedIds = zt.exportCheckedIds.filter(id => !checked.has(id));
-      await api('/api/zhiti/basket', { method: 'PUT', body: JSON.stringify({ selectedIds: zt.selectedIds, exportOpts: zt.exportOpts }) });
-      close();
-      toastFn(`✓ 已从组卷篮批量移出 ${before - zt.selectedIds.length} 道题`);
-      renderShell();
+      if (rmBtn.disabled || checked.size === 0) return;
+      addBtn.disabled = true;
+      rmBtn.disabled = true;
+      delBtn.disabled = true;
+      rmBtn.innerHTML = `<span class="zt-spinner"></span><span>正在移出...</span>`;
+      try {
+        const before = zt.selectedIds.length;
+        zt.selectedIds = zt.selectedIds.filter(id => !checked.has(id));
+        zt.exportCheckedIds = zt.exportCheckedIds.filter(id => !checked.has(id));
+        await api('/api/zhiti/basket', {
+          method: 'PUT',
+          body: JSON.stringify({ selectedIds: zt.selectedIds, exportOpts: zt.exportOpts, activeSetId: zt.activeSetId })
+        });
+        close();
+        toastFn(`✓ 已从组卷篮批量移出 ${before - zt.selectedIds.length} 道题`);
+        renderShell();
+      } catch (err) {
+        rmBtn.textContent = '批量移出组卷篮';
+        updateFooterAndHeader();
+        toastFn('移出组卷篮失败：' + err.message);
+      }
     });
 
     delBtn.addEventListener('click', async () => {
+      if (delBtn.disabled || checked.size === 0) return;
       if (!confirm(`确认从 SQLite 题库中永久删除选中的 ${checked.size} 道题目吗？此操作不可恢复。`)) return;
+      addBtn.disabled = true;
+      rmBtn.disabled = true;
+      delBtn.disabled = true;
       const ids = Array.from(checked);
-      for (const id of ids) {
-        await api(`/api/zhiti/questions/${id}`, { method: 'DELETE' });
-        zt.selectedIds = zt.selectedIds.filter(x => x !== id);
-        zt.exportCheckedIds = zt.exportCheckedIds.filter(x => x !== id);
+      try {
+        for (let i = 0; i < ids.length; i++) {
+          const id = ids[i];
+          delBtn.innerHTML = `<span class="zt-spinner"></span><span>删除中 ${i + 1}/${ids.length}...</span>`;
+          await api(`/api/zhiti/questions/${id}`, { method: 'DELETE' });
+          zt.selectedIds = zt.selectedIds.filter(x => x !== id);
+          zt.exportCheckedIds = zt.exportCheckedIds.filter(x => x !== id);
+        }
+        await refreshCoreData();
+        close();
+        toastFn(`✓ 已永久删除 ${ids.length} 道题目`);
+        renderShell();
+      } catch (err) {
+        updateFooterAndHeader();
+        toastFn('删除题目失败：' + err.message);
       }
-      await refreshCoreData();
-      close();
-      toastFn(`✓ 已永久删除 ${ids.length} 道题目`);
-      renderShell();
     });
 
     renderListOnly();

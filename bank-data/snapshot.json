@@ -1,7 +1,7 @@
 {
   "version": 1,
-  "exportedAt": "2026-12-07T05:48:29.767Z",
-  "contentHash": "73d271652427ea7d08ccf2086c558ca7ec3e85e883b355a442c1ba6fbf473849",
+  "exportedAt": "2026-12-08T11:15:34.673Z",
+  "contentHash": "2c549a169594c2ab3c1b2aaf997b45d70f40b3c7dc52786f184ed14d5474e326",
   "knowledge_points": [
     {
       "id": 1,
@@ -293,92 +293,9 @@
   ],
   "questions": [
     {
-      "id": 1,
-      "paper_id": 1,
-      "subject": "信息技术",
-      "image_file": "",
-      "regions": [],
-      "text": "【浙江选考样题】使用二维列表 `data` 模拟单向链表（`data[p][0]` 存数据，`data[p][1]` 存后继指针，$-1$ 表示链表尾）。若要在节点 $p$ 之后插入新节点 $q$，以下 Python 语句顺序正确的是（ ）\nA. data[p][1] = q; data[q][1] = data[p][1]\nB. data[q][1] = data[p][1]; data[p][1] = q\nC. data[q][1] = p; data[p][1] = q\nD. data[p][1] = data[q][1]; data[q][1] = p",
-      "answer": "B",
-      "answer_image_file": "",
-      "answer_blocks": [],
-      "difficulty": 3,
-      "question_type": "单选题",
-      "knowledge": [
-        "数组与链表",
-        "二维列表模拟链表"
-      ],
-      "analysis": "（1）考查的核心知识点：单向链表的节点插入与二维列表指针域模拟。\n（2）涉及的情境/模型：离散内存节点间的单向指针串联模型。\n（3）解题关键思路：遵循“先连后、再断前”原则，必须先令新节点 $q$ 的指针域指向 $p$ 原来的后继 `data[p][1]`，再将 $p$ 的指针域更新为 $q$，防止后继链丢失。",
-      "content_blocks": [],
-      "sort_order": 1,
-      "created_at": "2026-12-07 02:04:23"
-    },
-    {
-      "id": 2,
-      "paper_id": 1,
-      "subject": "信息技术",
-      "image_file": "",
-      "regions": [],
-      "text": "【浙江选考样题】在含 $n = 60$ 个升序不同元素的数组中使用标准对分查找（循环条件 `i <= j`，中点 $m = \\lfloor (i+j)/2 \\rfloor$），查找任意元素最多需要比较 ______ 次；若查找失败退出循环，此时指针 $i$ 与 $j$ 满足关系式 ______ 。",
-      "answer": "6；$i = j + 1$（或 $i > j$）",
-      "answer_image_file": "",
-      "answer_blocks": [],
-      "difficulty": 4,
-      "question_type": "填空题",
-      "knowledge": [
-        "对分查找"
-      ],
-      "analysis": "（1）考查的核心知识点：对分查找的时间复杂度与终止边界条件。\n（2）涉及的情境/模型：有序表二分判定树模型。\n（3）解题关键思路：最大比较次数为 $\\lfloor \\log_2 n \\rfloor + 1 = \\lfloor \\log_2 60 \\rfloor + 1 = 5 + 1 = 6$ 次；每次更新为 $m+1$ 或 $m-1$，退出时必有 $i = j + 1$。",
-      "content_blocks": [],
-      "sort_order": 2,
-      "created_at": "2026-12-07 02:04:23"
-    },
-    {
-      "id": 3,
-      "paper_id": 1,
-      "subject": "通用技术",
-      "image_file": "",
-      "regions": [],
-      "text": "【浙江选考样题】在由上偏置电位器 $R_p$、下偏置负特性光敏电阻 $R_g$、NPN 三极管 $V_1$ 与继电器 $J$ 组成的光控路灯电路中，基极分压近似满足 $U_b = V_{cc} \\cdot \\frac{R_g}{R_p + R_g}$。若希望天“更暗一些”路灯才点亮，且保护三极管免受线圈断电高压击穿，下列措施正确的是（ ）\nA. 调大 $R_p$，并在继电器线圈两端反向并联二极管\nB. 调小 $R_p$，并在继电器线圈两端正向并联二极管\nC. 调大 $R_p$，并将继电器移至发射极回路\nD. 调小 $R_p$，并串联限流电阻",
-      "answer": "A",
-      "answer_image_file": "",
-      "answer_blocks": [],
-      "difficulty": 4,
-      "question_type": "单选题",
-      "knowledge": [
-        "三极管开关电路",
-        "光控与温控电路"
-      ],
-      "analysis": "（1）考查的核心知识点：光敏电阻分压阈值调节、NPN 三极管开关状态及继电器续流保护。\n（2）涉及的情境/模型：电子控制光控夜灯闭环/开关电路。\n（3）解题关键思路：天更暗时临界 $R_g$ 增大，保持 $U_b \\approx 0.7\\text{V}$ 不变需同步调大 $R_p$；继电器线圈断电产生反向自感电动势，须反向并联续流二极管提供泄放回路。",
-      "content_blocks": [],
-      "sort_order": 3,
-      "created_at": "2026-12-07 02:04:23"
-    },
-    {
-      "id": 4,
-      "paper_id": 1,
-      "subject": "通用技术",
-      "image_file": "",
-      "regions": [],
-      "text": "【浙江选考样题】现需在 $5\\text{mm}$ 厚 Q235 钢板上加工一个 $M6$ 内螺纹通孔，并修整钢板外缘锯割毛刺。\n（1）写出钻孔与攻丝的规范加工流程，并说明底孔直径应取约多少毫米；\n（2）简述平锉推锉时左右手压力变化规律及攻丝排屑动作。",
-      "answer": "（1）流程：划线 → 样冲冲眼 → 平口钳夹紧工件 → 台钻钻 $\\varphi 5\\text{mm}$ 底孔 → 倒角 → 用 $M6$ 丝锥攻丝（注意戴护目镜、禁戴手套）。\n（2）推锉时左手压力由大变小、右手压力由小变大，回拉不加压；攻丝时每正转 $1/2$ 圈需反转 $1/4$ 圈断屑排屑并加机油润滑。",
-      "answer_image_file": "",
-      "answer_blocks": [],
-      "difficulty": 3,
-      "question_type": "解答题",
-      "knowledge": [
-        "金工锯割与锉削",
-        "台钻钻孔与攻丝"
-      ],
-      "analysis": "（1）考查的核心知识点：金工钻孔、攻丝底孔计算与平锉力矩平衡工艺规范。\n（2）涉及的情境/模型：金属零件冷加工实操工艺流程。\n（3）解题关键思路：牢记钢件攻丝底孔 $d \\approx D - P$（M6 取 $5\\text{mm}$），平锉靠动态力矩平衡保平面度，攻丝正反转防丝锥折断。",
-      "content_blocks": [],
-      "sort_order": 4,
-      "created_at": "2026-12-07 02:04:23"
-    },
-    {
       "id": 5,
       "paper_id": 2,
-      "subject": "技术",
+      "subject": "通用技术",
       "image_file": "images/e307b2ea236970ca36f8cb1b.png",
       "regions": [
         {
@@ -404,7 +321,7 @@
     {
       "id": 6,
       "paper_id": 2,
-      "subject": "技术",
+      "subject": "通用技术",
       "image_file": "images/ff8b8fd4192a3a3903c42f4e.png",
       "regions": [
         {
@@ -415,7 +332,7 @@
           "h": 0.3689
         }
       ],
-      "text": "27.如图所示的手挥感应智能开关，继电器J吸合时，灯发光，J释放时，灯熄灭。手挥动一下，VD1发出的光会反射到VD2上，灯的状态发生切换。其中集成电路IC的I1输入高电平时，O1O2之间是一个接通开关，否则断开。下列关于该电路的分析中，不正确的是\n\n![图示](bbox:0.129,0.1604,0.7611,0.504|width=75)\n\nA.灯处于熄灭状态时，电容C1可能在放电\nB.电阻R6、R7的阻值应满足R6<2R7<4R6\nC.手挥动一下，灯状态切换，紧接着再挥动，灯状态可能未切换\nD.IC的O1和O2脚之间断路时，灯的状态可能闪烁",
+      "text": "27.如图所示的手挥感应智能开关，继电器J吸合时，灯发光，J释放时，灯熄灭。手挥动一下，VD1发出的光会反射到VD2上，灯的状态发生切换。其中集成电路IC的I1输入高电平时，O1O2之间是一个接通开关，否则断开。下列关于该电路的分析中，不正确的是\n\n![图示](bbox:0.129,0.1604,0.7611,0.504|width=75|darken=1)\n\nA.灯处于熄灭状态时，电容C1可能在放电\nB.电阻R6、R7的阻值应满足R6<2R7<4R6\nC.手挥动一下，灯状态切换，紧接着再挥动，灯状态可能未切换\nD.IC的O1和O2脚之间断路时，灯的状态可能闪烁",
       "answer": "B",
       "answer_image_file": "images/e1db7b110f95e6959da2f596.png",
       "answer_blocks": [],
@@ -430,7 +347,7 @@
     {
       "id": 7,
       "paper_id": 3,
-      "subject": "技术",
+      "subject": "通用技术",
       "image_file": "images/034aa82d742beb966eb43f69.png",
       "regions": [
         {
@@ -441,7 +358,7 @@
           "h": 0.3082
         }
       ],
-      "text": "25．如图所示是小明在面包板上连接的简易光控延时灯电路图，肯定用不到的元器件为\n\n![图示](bbox:0.0233,0.1208,0.9214,0.8739|width=75)\n",
+      "text": "25．如图所示是小明在面包板上连接的简易光控延时灯电路图，肯定用不到的元器件为\n\n![图示](bbox:0.0233,0.1208,0.9214,0.8739|width=75|darken=1)\n",
       "answer": "B",
       "answer_image_file": "",
       "answer_blocks": [],
@@ -456,7 +373,7 @@
     {
       "id": 8,
       "paper_id": 3,
-      "subject": "技术",
+      "subject": "通用技术",
       "image_file": "images/a6896c6b3dbfe28a7c0b0f4b.png",
       "regions": [
         {
@@ -482,7 +399,7 @@
     {
       "id": 9,
       "paper_id": 3,
-      "subject": "技术",
+      "subject": "通用技术",
       "image_file": "images/79e99b84fc2f4e974670fc62.png",
       "regions": [
         {
@@ -493,7 +410,7 @@
           "h": 0.395
         }
       ],
-      "text": "27. 如图所示为某浴室水温自动控制电路。其中 $R_{T1}$ 和 $R_{T2}$ 为同型号的热敏电阻，电路能将水温控制在 37℃-40℃ 之间，下列分析正确的是\n\n![图示](bbox:0.0615,0.1462,0.9196,0.5697|width=75)\n\nA.当水温为38℃ 时，VD₂不可能发光\nB.电路正常工作时，VD₁，VD₂可能同时发光\nC.当水温低于37℃ 始终无法加热，可能是C₁被击穿\nD.如需将水温控制在35℃—40℃，可适当调大Rₚ₂阻值",
+      "text": "27. 如图所示为某浴室水温自动控制电路。其中 $R_{T1}$ 和 $R_{T2}$ 为同型号的热敏电阻，电路能将水温控制在 37℃-40℃ 之间，下列分析正确的是\n\n![图示](bbox:0.0615,0.1462,0.9196,0.5697|width=75|darken=1)\n\nA.当水温为38℃ 时，VD₂不可能发光\nB.电路正常工作时，VD₁，VD₂可能同时发光\nC.当水温低于37℃ 始终无法加热，可能是C₁被击穿\nD.如需将水温控制在35℃—40℃，可适当调大Rₚ₂阻值",
       "answer": "C",
       "answer_image_file": "",
       "answer_blocks": [],
@@ -508,7 +425,7 @@
     {
       "id": 10,
       "paper_id": 4,
-      "subject": "技术",
+      "subject": "通用技术",
       "image_file": "images/1c92a04925c5ae07e081b657.png",
       "regions": [
         {
@@ -541,7 +458,7 @@
     {
       "id": 11,
       "paper_id": 4,
-      "subject": "技术",
+      "subject": "通用技术",
       "image_file": "images/163e9258aa19aaad480992f2.png",
       "regions": [
         {
@@ -559,7 +476,7 @@
           "h": 0.1393
         }
       ],
-      "text": "27.如图所示的信号处理电路，A、B为输入信号，F为输出信号。下列波形关系中可能出现的是\n![图示](bbox:0.0102,0.1057,0.9578,0.8774)",
+      "text": "27.如图所示的信号处理电路，A、B为输入信号，F为输出信号。下列波形关系中可能出现的是\n![图示](bbox:0.0102,0.1057,0.9578,0.8774|darken=1)",
       "answer": "B",
       "answer_image_file": "",
       "answer_blocks": [],
@@ -574,7 +491,7 @@
     {
       "id": 14,
       "paper_id": 5,
-      "subject": "技术",
+      "subject": "通用技术",
       "image_file": "images/1c93007c172514a06e958349.png",
       "regions": [
         {
@@ -600,7 +517,7 @@
     {
       "id": 15,
       "paper_id": 5,
-      "subject": "技术",
+      "subject": "通用技术",
       "image_file": "images/aa7919a04be65352c92bd762.png",
       "regions": [
         {
@@ -626,7 +543,7 @@
     {
       "id": 16,
       "paper_id": 5,
-      "subject": "技术",
+      "subject": "通用技术",
       "image_file": "images/7bc540c545b8df67a956df39.png",
       "regions": [
         {
@@ -652,7 +569,7 @@
     {
       "id": 17,
       "paper_id": 6,
-      "subject": "技术",
+      "subject": "通用技术",
       "image_file": "images/33a21883aa254a0a3519fbfc.png",
       "regions": [
         {
@@ -663,7 +580,7 @@
           "h": 0.4344
         }
       ],
-      "text": "26.如图所示的信号处理电路，下列波形关系可能的是\n![图示](bbox:0.0901,0.0876,0.6784,0.5808|width=75)\n![图示](bbox:0.0391,0.6988,0.8366,0.3012)",
+      "text": "26.如图所示的信号处理电路，下列波形关系可能的是\n![图示](bbox:0.0901,0.0876,0.6784,0.5808|width=75|darken=1)\n![图示](bbox:0.0391,0.6988,0.8366,0.3012)",
       "answer": "A",
       "answer_image_file": "",
       "answer_blocks": [],
@@ -678,7 +595,7 @@
     {
       "id": 18,
       "paper_id": 6,
-      "subject": "技术",
+      "subject": "通用技术",
       "image_file": "images/bdbe3d461ec6b3d029ea4237.png",
       "regions": [
         {
@@ -704,7 +621,7 @@
     {
       "id": 19,
       "paper_id": 7,
-      "subject": "技术",
+      "subject": "通用技术",
       "image_file": "images/25b66cddfcd64487440e4e81.png",
       "regions": [
         {
@@ -715,7 +632,7 @@
           "h": 0.18
         }
       ],
-      "text": "25.小明在面包板上搭建了如图所示的实验电路，下列元器件中不需要用到的是\n\n![图示](bbox:0.3512,0.1372,0.5195,0.7513|width=75)\n\n![图示](bbox:0.043,0.1502,0.2959,0.7141|width=75)",
+      "text": "25.小明在面包板上搭建了如图所示的实验电路，下列元器件中不需要用到的是\n\n![图示](bbox:0.3512,0.1372,0.5195,0.7513|width=75|darken=1)\n\n![图示](bbox:0.043,0.1502,0.2959,0.7141|width=75)",
       "answer": "25.【答案】C",
       "answer_image_file": "images/b466c6862e2d66fce4ec7fe9.png",
       "answer_blocks": [],
@@ -730,7 +647,7 @@
     {
       "id": 20,
       "paper_id": 7,
-      "subject": "技术",
+      "subject": "通用技术",
       "image_file": "images/183492e52440d35143383428.png",
       "regions": [
         {
@@ -741,7 +658,7 @@
           "h": 0.3223
         }
       ],
-      "text": "26.如图所示的信号处理电路，A、B 为输入信号，F 为输出信号。下列波形关系中可能出现的是\n![图示](bbox:0.2436,0.1233,0.4754,0.4496|width=75)\n![图示](bbox:0.0135,0.6529,0.9057,0.3364|width=75)",
+      "text": "26.如图所示的信号处理电路，A、B 为输入信号，F 为输出信号。下列波形关系中可能出现的是\n![图示](bbox:0.2436,0.1233,0.4754,0.4496|width=75|darken=1)\n![图示](bbox:0.0135,0.6529,0.9057,0.3364|width=75)",
       "answer": "A",
       "answer_image_file": "images/efe326890fc2efdf6eed493d.png",
       "answer_blocks": [],
@@ -756,7 +673,7 @@
     {
       "id": 21,
       "paper_id": 7,
-      "subject": "技术",
+      "subject": "通用技术",
       "image_file": "images/83c5b07e3ee7df3f4ecbe8a0.png",
       "regions": [
         {
@@ -767,7 +684,7 @@
           "h": 0.2455
         }
       ],
-      "text": "27.如图所示为一键开关电路，SW为按键开关。按下SW后松开，VD4发光；隔一段时间后，再次按下SW后松开，VD4熄灭。发光二极管VD2导通发光后，其光照使光敏二极管VD3导通。下列关于该电路的分析中，正确的是\n\nA.VD2发出的光照到VD3上时，VD3上的电流方向由下往上\nB.当C1充满电后，按一下SW再松开，VD4熄灭\nC.若VD4熄灭后，按下SW后松开，VD4不发光，可能是R4阻值过小\nD.若按下SW，VD4点亮，松开SW，VD4熄灭，可能是VD1断路\n![图示](bbox:0.6083,0.0369,0.3772,0.6933|width=75)",
+      "text": "27.如图所示为一键开关电路，SW为按键开关。按下SW后松开，VD4发光；隔一段时间后，再次按下SW后松开，VD4熄灭。发光二极管VD2导通发光后，其光照使光敏二极管VD3导通。下列关于该电路的分析中，正确的是\n\nA.VD2发出的光照到VD3上时，VD3上的电流方向由下往上\nB.当C1充满电后，按一下SW再松开，VD4熄灭\nC.若VD4熄灭后，按下SW后松开，VD4不发光，可能是R4阻值过小\nD.若按下SW，VD4点亮，松开SW，VD4熄灭，可能是VD1断路\n![图示](bbox:0.6083,0.0369,0.3772,0.6933|width=75|darken=1)",
       "answer": "D",
       "answer_image_file": "images/4ed74e4fd53826e25d0210ac.png",
       "answer_blocks": [],
@@ -782,7 +699,7 @@
     {
       "id": 22,
       "paper_id": 8,
-      "subject": "技术",
+      "subject": "通用技术",
       "image_file": "images/50fd23c3fed667f6a077f8e8.png",
       "regions": [
         {
@@ -808,7 +725,7 @@
     {
       "id": 25,
       "paper_id": 8,
-      "subject": "技术",
+      "subject": "通用技术",
       "image_file": "images/4bfb20bc10dedf27569186a7.png",
       "regions": [
         {
@@ -834,7 +751,7 @@
     {
       "id": 26,
       "paper_id": 8,
-      "subject": "技术",
+      "subject": "通用技术",
       "image_file": "images/2534c35250853434192b4493.png",
       "regions": [
         {
@@ -867,7 +784,7 @@
     {
       "id": 27,
       "paper_id": 9,
-      "subject": "技术",
+      "subject": "通用技术",
       "image_file": "images/278647e2775c559dfcfc935b.png",
       "regions": [
         {
@@ -893,7 +810,7 @@
     {
       "id": 28,
       "paper_id": 9,
-      "subject": "技术",
+      "subject": "通用技术",
       "image_file": "images/87c2d86ccd2dd427aa7a6314.png",
       "regions": [
         {
@@ -919,7 +836,7 @@
     {
       "id": 29,
       "paper_id": 10,
-      "subject": "技术",
+      "subject": "通用技术",
       "image_file": "images/42af405908e4320cb3ab6b8d.png",
       "regions": [
         {
@@ -945,7 +862,7 @@
     {
       "id": 30,
       "paper_id": 10,
-      "subject": "技术",
+      "subject": "通用技术",
       "image_file": "images/e92e4b06c298dd308b38b91e.png",
       "regions": [
         {
@@ -971,7 +888,7 @@
     {
       "id": 31,
       "paper_id": 11,
-      "subject": "技术",
+      "subject": "通用技术",
       "image_file": "images/91ef7ac9ca6d4a023cfedc90.png",
       "regions": [
         {
@@ -997,7 +914,7 @@
     {
       "id": 32,
       "paper_id": 11,
-      "subject": "技术",
+      "subject": "通用技术",
       "image_file": "images/5d7c9eb92beab96d09a2a104.png",
       "regions": [
         {
@@ -1015,7 +932,7 @@
           "h": 0.1677
         }
       ],
-      "text": "26. 如图a所示的信号处理电路，在ui输入如图b所示信号时，输出信号uo的波形可能是\n![图示](bbox:0.0011,0.0713,0.9989,0.9287)",
+      "text": "26. 如图a所示的信号处理电路，在ui输入如图b所示信号时，输出信号uo的波形可能是\n![图示](bbox:0.0011,0.0713,0.9989,0.9287|darken=1)",
       "answer": "A",
       "answer_image_file": "",
       "answer_blocks": [],
@@ -1030,7 +947,7 @@
     {
       "id": 33,
       "paper_id": 11,
-      "subject": "技术",
+      "subject": "通用技术",
       "image_file": "images/05407f0ad4935aca5d933847.png",
       "regions": [
         {
@@ -1041,7 +958,7 @@
           "h": 0.3018
         }
       ],
-      "text": "27. 如图所示为红外报警控制电路。有人时红外感应模块输出高电平，否则输出低电平。按钮 S 按下时接通，松开时断开；VT 工作在开关状态；VD1 与 VD3 参数一致。下列对电路的描述不合理的是\nA.VD2反接，则VD3始终不亮\nB.R4断路，蜂鸣器仍能正常报警\nC.VD1和VD3不可能同时发光\nD.人离开后蜂鸣器立即停止报警，可能是R1短路\n![图示](bbox:0.2924,0.1762,0.4851,0.4967|width=75)",
+      "text": "27. 如图所示为红外报警控制电路。有人时红外感应模块输出高电平，否则输出低电平。按钮 S 按下时接通，松开时断开；VT 工作在开关状态；VD1 与 VD3 参数一致。下列对电路的描述不合理的是\nA.VD2反接，则VD3始终不亮\nB.R4断路，蜂鸣器仍能正常报警\nC.VD1和VD3不可能同时发光\nD.人离开后蜂鸣器立即停止报警，可能是R1短路\n![图示](bbox:0.2924,0.1762,0.4851,0.4967|width=75|darken=1)",
       "answer": "C",
       "answer_image_file": "",
       "answer_blocks": [],
@@ -1056,7 +973,7 @@
     {
       "id": 34,
       "paper_id": 12,
-      "subject": "技术",
+      "subject": "通用技术",
       "image_file": "images/9508a702006cf03fac43cca4.png",
       "regions": [
         {
@@ -1082,7 +999,7 @@
     {
       "id": 35,
       "paper_id": 12,
-      "subject": "技术",
+      "subject": "通用技术",
       "image_file": "images/3b795016d37e4dfb2419a556.png",
       "regions": [
         {
@@ -1093,7 +1010,7 @@
           "h": 0.3929
         }
       ],
-      "text": "27. 如图 a 所示是小明设计的温度控制电路，当温度低于下限时，继电器吸合，系统开始加热；当温度高于上限时，继电器释放，系统停止加热，图 b 为 555 内部等效电路图。下列分析中正确的是\nA.$R_t$是负温度系数热敏电阻\nB.适当调大$R_{P3}$，温度下限设定值降低\nC.$VD_1$短路时，温度上限和下限设定值均升高\nD.555的3脚由低电平变为高电平时，$VD_3$瞬间导通\n![图示](bbox:0.0246,0.1876,0.9471,0.6061|width=75)",
+      "text": "27. 如图 a 所示是小明设计的温度控制电路，当温度低于下限时，继电器吸合，系统开始加热；当温度高于上限时，继电器释放，系统停止加热，图 b 为 555 内部等效电路图。下列分析中正确的是\nA.$R_t$是负温度系数热敏电阻\nB.适当调大$R_{P3}$，温度下限设定值降低\nC.$VD_1$短路时，温度上限和下限设定值均升高\nD.555的3脚由低电平变为高电平时，$VD_3$瞬间导通\n![图示](bbox:0.0246,0.1876,0.9471,0.6061|width=75|darken=1)",
       "answer": "C",
       "answer_image_file": "",
       "answer_blocks": [],
@@ -1108,7 +1025,7 @@
     {
       "id": 36,
       "paper_id": 13,
-      "subject": "技术",
+      "subject": "通用技术",
       "image_file": "images/24bcdace4699ec0bda0e5972.png",
       "regions": [
         {
@@ -1134,7 +1051,7 @@
     {
       "id": 37,
       "paper_id": 13,
-      "subject": "技术",
+      "subject": "通用技术",
       "image_file": "images/4eaddc2efc4bf296efdab31e.png",
       "regions": [
         {
@@ -1160,7 +1077,7 @@
     {
       "id": 38,
       "paper_id": 14,
-      "subject": "技术",
+      "subject": "通用技术",
       "image_file": "images/30192cbc5ff058f82b597b10.png",
       "regions": [
         {
@@ -1178,7 +1095,7 @@
       "difficulty": 3,
       "question_type": "单选题",
       "knowledge": [],
-      "analysis": "",
+      "analysis": "**（1）核心知识点**\n硅二极管的单向导电性与正向导通压降 $0.7\\,\\mathrm{V}$；电位（相对参考点）与电压（两点电位差）的区别；LED 的导通发光条件。\n\n**（2）情境/模型**\n同型硅二极管串联构成的整流（闪烁）供电电路，以接地点为零电位参考，LED 支路周期性通断，属\"沿路电位递推\"模型。\n\n**（3）关键思路与易错**\n先判各管导通方向，沿电流方向每经一只导通管电位降 $0.7\\,\\mathrm{V}$；若 a 位于参考点\"下游\"一只管处，则 $V_a=-0.7\\,\\mathrm{V}$，故 C 正确。\n易错：①把电位当绝对量，误认为不能为负；②由\"周期性亮灭\"推出亮度不变（A）或 b 点电位恒定（B），忽略电流变化；③$U_{ab}$ 应是 $0.7\\,\\mathrm{V}$ 的整数倍，D 中 154.3 V 无依据。",
       "content_blocks": [],
       "sort_order": 38,
       "created_at": "2026-12-07 05:42:31"
@@ -1186,7 +1103,7 @@
     {
       "id": 39,
       "paper_id": 14,
-      "subject": "技术",
+      "subject": "通用技术",
       "image_file": "images/6aa04329246833662ad187ee.png",
       "regions": [
         {
@@ -1204,7 +1121,7 @@
       "difficulty": 3,
       "question_type": "单选题",
       "knowledge": [],
-      "analysis": "",
+      "analysis": "**（1）核心知识点**\n负温度系数热敏电阻特性、三极管放大与饱和状态的判别、RC 充放电延时、串联分压确定阈值。\n\n**（2）情境模型**\n\"传感—比较—延时—执行\"闭环：$R_T$ 与电位器分压取样 → VT1、VT2 复合驱动继电器加热；$C_1$ 充电构成延时环节，$R_P$ 分别设定温度阈值与延时时长。\n\n**（3）关键思路与易错**\n低温时 $R_T$ 阻值增大，分压点电位升高使三极管导通启动加热，故 A 正确；$C_1$ 越大充电越慢，延时（加热时间）越长，C 正确；VT1 基极电流受限、集电极电位始终高于基极，工作在放大区，B 正确。调小 RP2 使触发所需分压比改变，对应启动温度**升高**而非降低，D 错。\n易错点：混淆\"调延时\"与\"调温度\"的两个电位器；把 NTC 的\"温度降—阻值升\"方向判反；误认为三极管导通即饱和。",
       "content_blocks": [],
       "sort_order": 39,
       "created_at": "2026-12-07 05:42:36"
@@ -1212,7 +1129,7 @@
     {
       "id": 40,
       "paper_id": 15,
-      "subject": "技术",
+      "subject": "通用技术",
       "image_file": "images/c7b5f4b077bff464c3f4657a.png",
       "regions": [
         {
@@ -1230,7 +1147,7 @@
       "difficulty": 3,
       "question_type": "单选题",
       "knowledge": [],
-      "analysis": "",
+      "analysis": "**（1）核心知识点**\n电子元器件的识别与极性判断、手工焊接工艺规范。干簧管属磁控开关（触点式），无极性；LED、电解电容、二极管才需辨正负极（LED 长脚为正、短脚为负）。\n\n**（2）情境/模型**\n报警电路的实物装配情境：干簧管作磁控传感开关，9014（NPN 小功率管）作放大驱动，配蜂鸣器/LED 报警。考查\"元件符号—实物引脚—焊接工序\"的对应模型。\n\n**（3）关键思路与易错点**\n逐项判断：A 把 LED 的极性规则错套到干簧管上，故不正确；B 剪脚应在焊点冷却后用偏口钳，正确；C 遵循\"先低后高、先小后大\"防止大元件妨碍操作，正确；D 9014 平面朝己、引脚朝下时中间为基极 b，正确。\n易错：混淆干簧管与发光二极管；误记三极管引脚排列（须明确封装朝向）；剪脚在焊前进行导致焊点松动。",
       "content_blocks": [],
       "sort_order": 40,
       "created_at": "2026-12-07 05:45:31"
@@ -1238,7 +1155,7 @@
     {
       "id": 41,
       "paper_id": 15,
-      "subject": "技术",
+      "subject": "通用技术",
       "image_file": "images/8a826771be7a32da4e5bd885.png",
       "regions": [
         {
@@ -1256,7 +1173,7 @@
       "difficulty": 3,
       "question_type": "单选题",
       "knowledge": [],
-      "analysis": "",
+      "analysis": "**（1）核心知识点**\n模拟信号处理电路的输入—输出对应关系：放大/比较（阈值判决）、同相与反相、输出幅值受电源电压限制（饱和限幅）。\n\n**（2）情境与模型**\n以运放（或三极管）构成的信号处理电路为情境，属\"输入波形→电路传输特性→输出波形\"的映射模型：线性区按比例放大，超过阈值即翻转/削顶，形成方波或限幅波。\n\n**（3）关键思路与易错点**\n先辨电路组态：信号从反相端入则输出反相，从同相端入则同相；再看有无参考电压 $U_{REF}$，它决定翻转时刻与输出占空比；最后核对输出高、低电平是否被电源钳位。\n易错：①只看形状不看相位，漏掉反相关系；②忽略阈值不为零，误认为过零点翻转；③把输出幅值画成与输入等幅或超出电源电压；④混淆积分/微分电路的波形变换（方波↔三角波、尖脉冲）。逐项对照相位、幅值、翻转点三要素即可锁定 B。",
       "content_blocks": [],
       "sort_order": 41,
       "created_at": "2026-12-07 05:45:38"
@@ -1264,7 +1181,7 @@
     {
       "id": 42,
       "paper_id": 15,
-      "subject": "技术",
+      "subject": "通用技术",
       "image_file": "images/3d6c9776be07479d26eca700.png",
       "regions": [
         {
@@ -1275,39 +1192,791 @@
           "h": 0.1971
         }
       ],
-      "text": "27. 如图所示的实验电路，VD1-VD7为硅二极管。初始状态时Rp2=R1，VT2处于放大状态，VD8和VD9有一个发光。下列分析中不正确的是\n\nA.初始状态时，VT1处于放大状态\nB.减小Rp2，发光二极管亮度降低\nC.初始状态时，发光的二极管为VD9\nD.适当调节Rp1，发光二极管亮度基本不变\n![图示](bbox:0.6186,0.0423,0.3782,0.8399|width=75)\n",
+      "text": "27. 如图所示的实验电路，VD1-VD7为硅二极管。初始状态时Rp2=R1，VT2处于放大状态，VD8和VD9有一个发光。下列分析中不正确的是？\n\nA.初始状态时，VT1处于放大状态\nB.减小Rp2，发光二极管亮度降低\nC.初始状态时，发光的二极管为VD9\nD.适当调节Rp1，发光二极管亮度基本不变\n![图示](bbox:0.6186,0.0423,0.3782,0.8399|width=75)\n",
       "answer": "C",
       "answer_image_file": "",
       "answer_blocks": [],
       "difficulty": 3,
       "question_type": "单选题",
       "knowledge": [],
-      "analysis": "",
+      "analysis": "**（1）核心知识点**\n硅二极管正向压降约 $0.7\\,\\mathrm{V}$ 作基准；三极管放大/饱和判别；恒流源特性与 LED 单向导电、亮度由电流决定。\n\n**（2）情境模型**\n二极管串（VD1–VD7）分压提供固定基极电位，与 VT1、VT2 构成对称偏置的恒流（镜像/差分）驱动电路，LED 接在集电极支路。\n\n**（3）关键思路与易错**\n由 $R_{p2}=R_1$ 的对称性可知 VT1 同样处于放大态（A 对）；减小 $R_{p2}$ 使基极电位下降，$I_E=\\dfrac{U_B-0.7}{R_e}$ 减小，灯变暗（B 对）；恒流输出使调 $R_{p1}$ 时电流几乎不变，亮度稳定（D 对）。按电流方向判断实际正偏的是 VD8，故 C 错。\n易错：把 $R_{p1}$ 当限流电阻认为“阻大则暗”，忽视恒流；LED 极性判反；混淆放大与饱和条件。",
       "content_blocks": [],
       "sort_order": 42,
       "created_at": "2026-12-07 05:45:47"
+    },
+    {
+      "id": 45,
+      "paper_id": 15,
+      "subject": "信息技术",
+      "image_file": "images/9117fe1dfbde7781aa059a65.png",
+      "regions": [
+        {
+          "page": 2,
+          "x": 0.081,
+          "y": 0.7002,
+          "w": 0.8133,
+          "h": 0.2202
+        }
+      ],
+      "text": "10. 有如下 Python 程序段：\n\n```python\ndef ring(s, k):\n    if s == \"\":\n        return \"\"\n    i = k % len(s)\n    return s[i] + ring(s[:i] + s[i+1:], k)\n```\n\n则运行语句 print(ring(\"abcde\", 3))后，输出的结果为\n\nA.deacb\nB.dabce\nC.bcaed\nD.becda",
+      "answer": "A",
+      "answer_image_file": "",
+      "answer_blocks": [],
+      "difficulty": 3,
+      "question_type": "单选题",
+      "knowledge": [],
+      "analysis": "**（1）核心知识点**\n递归函数的执行与追踪、字符串切片拼接、取模运算 `%` 与索引从 0 开始的对应关系。\n\n**（2）情境/模型**\n约瑟夫环（出圈）模型的递归实现：每轮按固定步长 $k$ 对当前长度取模定位 $i=k \\bmod \\text{len}(s)$，取出该字符后，用 `s[:i]+s[i+1:]` 删除它，对剩余串继续递归，直到空串返回 `\"\"`（递归边界）。\n\n**（3）关键思路与易错点**\n逐层列表追踪：$abcde\\to i=3$ 取 d；$abce\\to i=3$ 取 e；$abc\\to i=0$ 取 a；$bc\\to i=1$ 取 c；$b\\to i=0$ 取 b，拼接得 **deacb**，选 A。\n易错：① 误把 $i$ 当作第 $i$ 个字符（多数一个）；② 忘记长度每轮减 1，仍用 5 取模；③ 忽略 $k$ 不变而模数变化，$i=0$ 时取首字符；④ 误以为返回顺序是逆序（本题是先取后递归，为正序）。",
+      "content_blocks": [],
+      "sort_order": 45,
+      "created_at": "2026-12-08 08:44:20"
+    },
+    {
+      "id": 46,
+      "paper_id": 15,
+      "subject": "信息技术",
+      "image_file": "images/d897b28f9fd916813370c427.png",
+      "regions": [
+        {
+          "page": 3,
+          "x": 0.0287,
+          "y": 0.0381,
+          "w": 0.9048,
+          "h": 0.373
+        }
+      ],
+      "text": "11. 有如下 Python 程序段:\n```python\nfrom random import randint\na = [3, 1, 4, 12, 6, 5, 9, 7]\ns = randint(0,1) * 2 - 1    # randint(0,1)随机生成 0 或 1\ni = 0\nwhile i < len(a):\n    if i == 0 or (a[i] - a[i - 1]) * s >= 0:\n        i += 1\n    else:\n        a[i], a[i - 1] = a[i - 1], a[i]\n        i -= 1\n```\n执行该程序段后，a 的值可能为\n\nA.$[3, 4, 12, 6, 5, 9, 7, 1]$\nB.$[1, 3, 4, 6, 5, 9, 7, 12]$\nC.$[12, 9, 7, 6, 5, 4, 3, 1]$\nD.$[1, 3, 4, 5, 6, 9, 12, 7]$",
+      "answer": "C",
+      "answer_image_file": "",
+      "answer_blocks": [],
+      "difficulty": 3,
+      "question_type": "单选题",
+      "knowledge": [],
+      "analysis": "**（1）核心知识点**\n随机数与列表遍历、while 循环中索引的进退控制、交换排序（地精/侏儒排序）的执行结果推断。\n\n**（2）模型**\n$s=\\text{randint}(0,1)\\times2-1$ 取 $\\pm1$，作为排序方向开关；循环体“满足顺序则 $i{+}{+}$，否则交换并 $i{-}{-}$”即地精排序模型，回溯保证逆序元素被持续向前搬运。\n\n**（3）关键思路与易错**\n判据 $(a_i-a_{i-1})\\cdot s\\ge0$：$s=1$ 得升序 $[1,3,4,5,6,7,9,12]$，$s=-1$ 得降序 $[12,9,7,6,5,4,3,1]$，故选 C。\n易错点：① 误认为只交换一次或局部有序，忽略 $i{-}{-}$ 的回溯使排序彻底完成；② 忽略 `i==0` 的短路作用（防止越界并重启前进）；③ 只考虑升序而漏掉 $s=-1$ 的降序分支。",
+      "content_blocks": [],
+      "sort_order": 46,
+      "created_at": "2026-12-08 08:44:33"
+    },
+    {
+      "id": 48,
+      "paper_id": 15,
+      "subject": "信息技术",
+      "image_file": "images/5ff2448bd799f3280399205e.png",
+      "regions": [
+        {
+          "page": 3,
+          "x": 0.0268,
+          "y": 0.4158,
+          "w": 0.93,
+          "h": 0.5106
+        }
+      ],
+      "text": "12. 列表 d 的全部元素构成一个链表，元素形式为[a,b]，a、b 分别为节点的数据域和指针域，尾节点的 b 值为-1。函数 findh(d)用于找回头指针，若列表 d 如第 12 题图所示，函数返回 4。\n\n```python\ndef findh(d):\n    n = len(d)\n    pre = [-1] * n\n    h = -1\n    for k in range(n):\n        if d[k][1] == -1:\n            h = k\n        else:\n            pre[d[k][1]] = k\n    [方框]\n    return h\n```\n![图示](bbox:0.58,0.16,0.39,0.37|width=50)\n\n方框中应填入的代码为\n\nA.while pre[h] != -1:\n    h = pre[h]\nB.for k in range(n):\n    h = pre[h]\nC.while d[h][1] != -1:\n    h = pre[h]\nD.while pre[h] != -1:\n    h = d[h][1]",
+      "answer": "A",
+      "answer_image_file": "",
+      "answer_blocks": [],
+      "difficulty": 3,
+      "question_type": "单选题",
+      "knowledge": [],
+      "analysis": "**（1）核心知识点**\n链表的静态（数组）存储：数据域+指针域（下标），尾节点指针为 $-1$；前驱数组 pre 的构建与逆序回溯。\n\n**（2）模型**\n\"数组模拟链表\"模型。遍历时令 $pre[d[k][1]]=k$，即把后继下标映射回其前驱下标；先定位尾节点 $h$，再沿 pre 链反向走到头节点。\n\n**（3）关键思路与易错**\n头节点的标志是\"无人指向它\"，即 $pre[h]=-1$，故循环条件为 `while pre[h] != -1`，循环体 `h = pre[h]`，选 **A**。\n易错：① 混淆方向，用 $d[h][1]$ 是向后走（D 错）；② 用 $d[h][1]\\ne-1$ 作条件只能走到尾节点前一步（C 错）；③ 固定 $n$ 次循环会越界或回绕（B 错）；④ 注意 pre 初始化为 $-1$ 才是判定依据。",
+      "content_blocks": [],
+      "sort_order": 47,
+      "created_at": "2026-12-08 08:49:33"
+    },
+    {
+      "id": 49,
+      "paper_id": 14,
+      "subject": "信息技术",
+      "image_file": "images/2c862850337be031f7776f5b.png",
+      "regions": [
+        {
+          "page": 2,
+          "x": 0.0605,
+          "y": 0.593,
+          "w": 0.8739,
+          "h": 0.33
+        }
+      ],
+      "text": "10. 有如下 Python 程序段：\n```python\nres = \"\"\ni, k = 0, 2\nwhile i < len(s):\n    if \"0\" <= s[i] <= \"9\":\n        res = s[i] + res\n        i += 2\n    else:\n        res += chr((ord(s[i]) - ord(\"a\") + k) % 26 - 32 + ord(\"a\"))\n        i += 1\nprint(res)\n```\n\n对于任意的字符串 s，运行程序后，下列说法<u>不正确</u>的有\n\n①该程序可能进入死循环 　　　　 ②res 中只可能出现数字字符与大写字母\n③将 k 改成 28，程序功能不变 　　 ④数字字符不可能出现在 res 的最后一位\n\nA.①②\nB.③④\nC.①④\nD.②③④",
+      "answer": "C",
+      "answer_image_file": "",
+      "answer_blocks": [],
+      "difficulty": 3,
+      "question_type": "单选题",
+      "knowledge": [],
+      "analysis": "**（1）核心知识点**\n字符串遍历、`ord/chr` 编码转换、Python 取模特性（负数取模结果仍为 $0\\sim25$）、循环变量步长与终止判断。\n\n**（2）情境/算法模型**\n凯撒加密模型：字母按 $k$ 偏移并转大写；同时是\"数字前插逆序、字母后接顺序\"的双向拼接模型。\n\n**（3）关键思路与易错点**\n- $i$ 每轮必 $+1$ 或 $+2$，单调递增必退出，**不会死循环**（①错）；越界只是跳过字符，不影响终止。\n- 非小写字母时 $\\text{ord}(s[i])-\\text{ord}('a')$ 为负，但 $\\bmod 26$ 仍落在 $0\\sim25$，故输出只含数字与大写字母（②对）。\n- $k$ 由 $2$ 改 $28$，相差 $26$，$(x+28)\\%26=(x+2)\\%26$，功能不变（③对）。\n- 数字用 `s[i]+res` 前插，若 $s$ 全为数字，末位仍是数字（④错）。\n\n易错：误以为负数取模得负值、误判步长 2 会死循环。答案 **C**。",
+      "content_blocks": [],
+      "sort_order": 48,
+      "created_at": "2026-12-08 10:14:07"
+    },
+    {
+      "id": 50,
+      "paper_id": 14,
+      "subject": "信息技术",
+      "image_file": "images/34cd7578e57a6773d9a69e2e.png",
+      "regions": [
+        {
+          "page": 3,
+          "x": 0.0819,
+          "y": 0.0593,
+          "w": 0.8226,
+          "h": 0.3697
+        }
+      ],
+      "text": "11. 有如下 Python 程序段：\n```python\nk, c = 7, 5\ni, j = 0, len(a) - 1\nwhile i <= j:\n    m = (i + j) // 2\n    if abs(a[m] - c) < abs(k - c):\n        i = m + 1\n    elif abs(a[m] - c) > abs(k - c):\n        j = m - 1\n    else:\n        if a[m] < k:\n            i = m + 1\n        else:\n            j = m - 1\nprint(i)\n```\n运行程序后，输出 i 的值为 4，则数组 a 可能是\n\nA.[6, 4, 5, 5, 6, 8, 3]\nB.[5, 4, 6, 7, 7]\nC.[6, 4, 5, 5, 3, 6, 6]\nD.[5, 4, 6, 3, 8]",
+      "answer": "D",
+      "answer_image_file": "",
+      "answer_blocks": [],
+      "difficulty": 3,
+      "question_type": "单选题",
+      "knowledge": [],
+      "analysis": "**（1）核心知识点**\n对分（二分）查找的变式：循环条件 $i\\le j$、$m=(i+j)//2$ 的整除取中、多分支 if-elif-else 与 abs 比较，以及结束时 $i$ 表示“分界/插入位置”的含义。\n\n**（2）情境与模型**\n在**无序**数组上按自定义规则做二分模拟。因 $|k-c|=2$，规则等价于：$a[m]\\in\\{3,4,5,6\\}$ 判为“偏小”走 $i=m+1$；$a[m]=7$ 或 $\\le 2$、$\\ge 8$ 判为“偏大”走 $j=m-1$（距离相等时再比 $a[m]$ 与 $7$）。\n\n**（3）关键思路与易错**\n逐项列表跟踪 $i,j,m$ 三值变化。D 项：$m=2(6)\\to i=3$；$m=3(3)$ 距离相等且 $3<7\\to i=4$；$m=4(8)\\to j=3$，循环止，输出 $4$，故选 **D**。\n易错：①误以为数组有序、直接套二分结论；②漏掉“距离相等”时的二次判断（3 与 7 走向相反）；③把结果当作下标 $m$ 或 $j$，忽略 $i=j+1$。",
+      "content_blocks": [],
+      "sort_order": 49,
+      "created_at": "2026-12-08 10:14:18"
+    },
+    {
+      "id": 51,
+      "paper_id": 14,
+      "subject": "信息技术",
+      "image_file": "images/06b508cef91d143109d1a385.png",
+      "regions": [
+        {
+          "page": 3,
+          "x": 0.0819,
+          "y": 0.4303,
+          "w": 0.8413,
+          "h": 0.4815
+        },
+        {
+          "page": 4,
+          "x": 0.0997,
+          "y": 0.0593,
+          "w": 0.7638,
+          "h": 0.1204
+        }
+      ],
+      "text": "12. 阅读以下伪代码，为实现对 a 数组的排序，flw 的最终值应为 [2, 3, 4, 6, 7, -1, 0, 5]。\n\n```python\na ← [3, 1, 4, 1, 5, 9, 2, 6]\nflw ← [1, 2, 3, 4, 5, 6, 7, 8, -1]\n初始化 head ← 0\n外层循环 i 从 0, 1, 2, ……, n-2:\n    prev ← -1; cur ← head\n    内层循环 当 flw[cur] ≠ -1 时:\n        nxt ← flw[cur]\n        判断: a[cur] > a[nxt]?\n            是:\n                q ← flw[nxt]\n                判断: prev = -1?\n                    是: 执行 ___(1)___\n                    否: 执行 ___(2)___\n                flw[nxt] ← cur\n                flw[cur] ← q\n                执行 ___(3)___\n            否:\n                prev ← cur\n                cur ← nxt\n    结束内层循环\n结束外层循环\n```\n\n伪代码中（1）～（3）处可选的表达式有：\n① $\\text{head} \\leftarrow \\text{nxt}$\n② $\\text{cur} \\leftarrow \\text{nxt}$\n③ $\\text{flw[prev]} \\leftarrow \\text{nxt}$\n④ $\\text{flw[cur]} \\leftarrow \\text{nxt}$\n⑤ $\\text{prev} \\leftarrow \\text{cur}$\n⑥ $\\text{prev} \\leftarrow \\text{nxt}$\n则（1）～（3）处的表达式序号依次为\n\nA.①④⑤\nB.②③⑤\nC.②④⑥\nD.①③⑥",
+      "answer": "D",
+      "answer_image_file": "",
+      "answer_blocks": [],
+      "difficulty": 3,
+      "question_type": "单选题",
+      "knowledge": [],
+      "analysis": "**（1）核心知识点**：数组模拟静态链表（flw 存后继下标）、链表结点交换与冒泡排序的指针操作。\n\n**（2）模型**：用 $flw$ 与 $head$ 构成的单链表上做相邻结点比较交换的冒泡排序，$prev、cur、nxt、q$ 分别指向前驱、当前、后继及后继的后继。\n\n**（3）关键思路**：交换 $cur$ 与 $nxt$ 后链序变为 $\\cdots prev \\to nxt \\to cur \\to q$。\n- 若 $prev=-1$，说明交换发生在表头，须 $head \\leftarrow nxt$（①）；\n- 否则须接上前驱：$flw[prev] \\leftarrow nxt$（③）；\n- 交换后 $cur$ 位置不变，其前驱已变为 $nxt$，故 $prev \\leftarrow nxt$（⑥），$cur$ 不动，继续与新的后继比较。选 **D**。\n\n**易错**：误以为交换后要移动 $cur$（选②）或令 $prev \\leftarrow cur$（⑤），会造成重复比较或死循环；忘记表头特判会丢失新首结点。",
+      "content_blocks": [],
+      "sort_order": 50,
+      "created_at": "2026-12-08 10:14:33"
+    },
+    {
+      "id": 52,
+      "paper_id": 13,
+      "subject": "信息技术",
+      "image_file": "images/36f699b98cc9afc2a66cf810.png",
+      "regions": [
+        {
+          "page": 2,
+          "x": 0.0465,
+          "y": 0.7729,
+          "w": 0.8618,
+          "h": 0.1964
+        },
+        {
+          "page": 3,
+          "x": 0.0558,
+          "y": 0.0659,
+          "w": 0.6825,
+          "h": 0.1019
+        }
+      ],
+      "text": "10. 有如下 Python 程序：\n```python\ndic ={'c': ['', 'e'], 'b': ['d', ''], 'm': ['b', 'c'], 'd': ['', 'f'], 'e': ['', ''], 'f': ['', '']}\ndef find(dic, x):\n    if x not in dic.keys():   #字典 dic 的键中没有 x 就返回 True,否则返回 False\n        return \"None\"\n    for k in dic.keys():      #用 k 遍历字典 dic 中的键\n        if x in dic[k]:\n            return find(dic, k)\n\n    return x\nans = find(die, 'f')\n```\n执行上述程序后,变量 ans 的值是( )\n\nA.‘b’\nB.‘m’\nC.‘d’\nD.‘e’",
+      "answer": "B",
+      "answer_image_file": "",
+      "answer_blocks": [],
+      "difficulty": 3,
+      "question_type": "单选题",
+      "knowledge": [],
+      "analysis": "**（1）核心知识点**\n字典的键值遍历（`keys()`、`in`）、递归函数的执行与返回、二叉树的字典（映射）存储结构。\n\n**（2）情境模型**\n`dic` 中键为结点，值为 `[左孩子, 右孩子]`，构成一棵二叉树：m→(b,c)，b→(d,·)，d→(·,f)。函数功能是\"由子结点逆向向上找父结点\"，直到该结点不再出现在任何值列表中，即返回**根结点**。\n\n**（3）关键思路与易错**\n沿 $f\\to d\\to b\\to m$ 逐层递归；m 不是任何结点的孩子，循环结束执行 `return x`，故 ans 为 `'m'`，选 B。\n易错点：①只回溯一层误选 `'d'`；②把 `x in dic[k]` 当成查键；③忽略循环内 `return` 会立即结束函数；④`\"None\"` 分支仅当 x 不是字典键时触发，本题不会进入。",
+      "content_blocks": [],
+      "sort_order": 51,
+      "created_at": "2026-12-08 10:30:21"
+    },
+    {
+      "id": 53,
+      "paper_id": 13,
+      "subject": "信息技术",
+      "image_file": "images/6c038980846d826242fc93bd.png",
+      "regions": [
+        {
+          "page": 3,
+          "x": 0.0278,
+          "y": 0.1684,
+          "w": 0.8964,
+          "h": 0.5456
+        }
+      ],
+      "text": "11. a 为非递减顺序排列的整数列表(非空)。函数 f(a)的功能是:利用二分查找确定候选元素,再从中找出并返回与列表所有元素的平均值最接近的元素;若有两个不同元素与平均值的距离相同,则返回较小的元素。\n```python\ndef f(a):\n    n = len(a);s = sum(a) # sum(lst):返回列表 lst 元素之和\n    lo, hi = 0, n - 1\n    while lo <= hi:\n        mid = (lo + hi) // 2\n        if ___▲___:\n            i = mid\n            hi = mid - 1\n        else:\n            lo = mid + 1\n    cands = []\n    if i - 1 >= 0:cands.append(a[i - 1])\n    if i < n:cands.append(a[i])\n    best = cands[0]\n    for x in cands[1:]:\n        if ___▲___:\n            best = x\n    return best\n```\n可选择的代码如下:① n * a[mid] >= s ② n * a[mid] > s ③ abs(n * x - s) < abs(n * best - s) ④ abs(n * x - s) > abs(n * best - s)\n则划线处依次填入的代码是( )\n\nA.①③\nB.②③\nC.①④\nD.②④",
+      "answer": "A",
+      "answer_image_file": "",
+      "answer_blocks": [],
+      "difficulty": 3,
+      "question_type": "单选题",
+      "knowledge": [],
+      "analysis": "**（1）核心知识点**\n二分查找的“下界（lower_bound）”变体、循环不变量与边界判定；用整数乘法 $n\\cdot a[mid]$ 与 $s$ 比较代替除法，避免浮点误差；候选筛选与最值更新中的严格比较。\n\n**（2）模型**\n有序序列上求“首个 $\\ge$ 平均值”的位置：命中条件时记录 $i$ 并令 $hi=mid-1$ 继续左缩，否则 $lo=mid+1$。因平均值必落在 $a[i-1]$ 与 $a[i]$ 之间，只需比较这两个相邻候选。\n\n**（3）关键思路与易错**\n第一空选①（含等号）：保证 $i$ 一定被赋值（末元素必 $\\ge$ 均值），且相等时直接锁定；选②在全等列表时 $i$ 未定义。第二空选③（严格小于）：候选按下标升序加入，距离相等时不更新，自然保留较小元素；用④会取较大值。",
+      "content_blocks": [],
+      "sort_order": 52,
+      "created_at": "2026-12-08 10:30:29"
+    },
+    {
+      "id": 54,
+      "paper_id": 13,
+      "subject": "信息技术",
+      "image_file": "images/7c37e6b5794c6ca381cdaf95.png",
+      "regions": [
+        {
+          "page": 3,
+          "x": 0.0362,
+          "y": 0.7167,
+          "w": 0.8665,
+          "h": 0.213
+        },
+        {
+          "page": 4,
+          "x": 0.0838,
+          "y": 0.0692,
+          "w": 0.7106,
+          "h": 0.1667
+        }
+      ],
+      "text": "12. 有如下 Python 程序段：\n\n```python\ndef to_bin(x, w):\n    # 将十进制数 x 转成 w 位二进制,返回列表。例:to_bin(3,3),返回[0, 1, 1]。代码略\nbest = 0\nn = len(s)\nfor m in range(2 ** n):\n    b = to_bin(m, n)\n    t = \"\"\n    for i in range(n):\n        if b[i] == 1:\n            t = t + s[i]\n    if t == t[::-1] and len(t) > best:\n        best = len(t)\nprint(n - best)\n```\n\n![图示](bbox:0.58,0.19,0.40,0.36|width=75)\n\n若 s 为“abcad”,则执行该程序段后,输出的结果为( )\n\nA.1\nB.2\nC.3\nD.4",
+      "answer": "B",
+      "answer_image_file": "",
+      "answer_blocks": [],
+      "difficulty": 3,
+      "question_type": "单选题",
+      "knowledge": [],
+      "analysis": "**（1）核心知识点**\n二进制枚举子集（$2^n$ 种状态）、字符串拼接与切片 `t[::-1]` 判回文、最长回文**子序列**问题。\n\n**（2）情境/模型**\n用 $n$ 位二进制数 $m$ 的每一位作\"取/不取\"开关：$b[i]=1$ 则按原顺序拼接 $s[i]$，从而不重不漏地枚举全部子序列；再筛选回文并记录最大长度 best，属\"枚举+验证\"的暴力搜索模型。\n\n**（3）关键思路与易错点**\n$s=$\"abcad\" 中最长回文子序列为 \"aba\" 或 \"aca\"，$best=3$，输出 $n-best=5-3=2$，选 B。\n易错：①把子序列当连续子串，误得 best=1；②直接输出 best 而非 $n-best$（即最少删除字符数）；③忽视 `len(t)>best` 只在更长时更新，或误以为 \"abcba\" 类可乱序重排。",
+      "content_blocks": [],
+      "sort_order": 53,
+      "created_at": "2026-12-08 10:30:45"
+    },
+    {
+      "id": 55,
+      "paper_id": 12,
+      "subject": "信息技术",
+      "image_file": "images/c754585d1dcfbd04148c8cbe.png",
+      "regions": [
+        {
+          "page": 2,
+          "x": 0.1157,
+          "y": 0.5054,
+          "w": 0.7639,
+          "h": 0.1897
+        }
+      ],
+      "text": "10. 数组元素 $a[0]\\sim a[n-1]$已按升序排列，现要将 $a[k](0\\leq k\\leq n-1)$的值减6，并保持数组的有序性不变。实现该功能的程序段如下：\n```python\n    a[k] -= 6\n    while k > 0 and a[k] < a[k-1]:\n        ___(1)___\n        ___(2)___\n```\n程序中(1)(2)处可选的语句有\n①$k-=1$ ②$a[k]=a[k-1]$ ③$a[k+1]=a[k]$\n④$a[k],a[k-1]=a[k-1],a[k]$ ⑤$a[k],a[k+1]=a[k+1],a[k]$\n划线处应填入的语句顺序依次为\n\nA.②①\nB.①③\nC.④①\nD.⑤①",
+      "answer": "C",
+      "answer_image_file": "",
+      "answer_blocks": [],
+      "difficulty": 3,
+      "question_type": "单选题",
+      "knowledge": [],
+      "analysis": "**（1）核心知识点**\n有序数组的性质维护、插入排序中\"相邻比较—交换\"的调整机制、while 循环条件与 Python 多重赋值交换 `a[k],a[k-1]=a[k-1],a[k]`。\n\n**（2）情境/模型**\n元素值变小后的\"左向前移\"模型：相当于插入排序的一趟逆过程，把变小元素不断与前驱比较交换，直到不再逆序或到达下标 0，即向左冒泡。\n\n**（3）关键思路与易错**\n循环条件比较的是 $a[k]$ 与 $a[k-1]$，故只能与**前一个**元素交换，选④；交换后下标随元素左移，再执行①。\n易错：②直接赋值会覆盖丢失数据；③⑤是与后一个元素交换，方向相反；先写①再交换会错位；忽略 $k>0$ 的短路判断会越界。答案 C。",
+      "content_blocks": [],
+      "sort_order": 54,
+      "created_at": "2026-12-08 10:33:33"
+    },
+    {
+      "id": 56,
+      "paper_id": 12,
+      "subject": "信息技术",
+      "image_file": "images/f73f92c53ba55b7aa3a082da.png",
+      "regions": [
+        {
+          "page": 2,
+          "x": 0.1043,
+          "y": 0.6909,
+          "w": 0.789,
+          "h": 0.2149
+        }
+      ],
+      "text": "11. 有如下Python程序段：\n```python\ni, j = 0, n - 1\nwhile i <= j:\n    m = (i + j) // 2\n    if a[m] < b[m]:\n        i = m + 1\n    else:\n        j = m - 1\n```\n数组a和b长度均为n（n>2），其中a为升序序列，b为降序序列，且a[0]等于b[n-1]，a[n-1]等于b[0]。执行上述程序段后，对于任意0~n-1之间的整数k，下列说法正确的是\n\nA.若$k<i$，则$a[k]<b[k]$成立\nB.若$k==i$，则$a[k]==b[k]$成立\nC.若$k>j$，则$a[k]>b[k]$成立\nD.若$k>=m$，则$a[k]>=b[k]$成立",
+      "answer": "A",
+      "answer_image_file": "",
+      "answer_blocks": [],
+      "difficulty": 3,
+      "question_type": "单选题",
+      "knowledge": [],
+      "analysis": "**（1）核心知识点**\n二分查找的边界型（lower_bound）写法与循环不变式；升序、降序序列作差后的单调性判断。\n\n**（2）情境/模型**\n令 $d[k]=a[k]-b[k]$，因 $a$ 升 $b$ 降，$d$ 严格递增，问题转化为\"找首个 $d[k]\\ge 0$ 的位置\"。程序为 `i<=j` 型二分，终止时 $j=i-1$，$i$ 即分界点（可能取到 $n$）。\n\n**（3）关键思路与易错**\n不变式：$k<i$ 时 $a[k]<b[k]$；$k>j$ 时 $a[k]\\ge b[k]$，故 A 正确。\n易错点：① C 把 $\\ge$ 误作 $>$，两序列可能相交于一点使等号成立；② B 默认必有交点，实际可能无相等元素，且 $i$ 可能越界为 $n$；③ D 中 $m$ 只是最后一次中点，未必是分界位置。",
+      "content_blocks": [],
+      "sort_order": 55,
+      "created_at": "2026-12-08 10:33:41"
+    },
+    {
+      "id": 57,
+      "paper_id": 12,
+      "subject": "信息技术",
+      "image_file": "images/4d4354608d475f63a1e157dd.png",
+      "regions": [
+        {
+          "page": 3,
+          "x": 0.067,
+          "y": 0.0335,
+          "w": 0.8898,
+          "h": 0.4127
+        }
+      ],
+      "text": "12. 有如下 Python 程序段，使用列表 data 模拟链表结构，每个节点包含数据区域和指针区域：\n\n```python\nimport random\ndata = [[6, 5], [18, -1], [2, 0], [3, 4], [10, 1], [5, 6], [12, 3]]\nhead = 2\np = random.randint(0, len(data)-1) #随机生成一个[0, len(data)-1]范围内的整数\nt = q = p\nwhile data[q][1] != -1:\n    r = data[q][1]\n    if data[r][0] % data[p][0] == 0:\n        if q == t:\n            t = q = r\n        else:\n            data[q][1] = data[r][1]\n            data[r][1] = data[t][1]\n            data[t][1] = r\n            t = r\n    else:\n        q = r\n```\n\n执行该程序段后，链表最后一个节点的数据不可能为\n\nA.3\nB.5\nC.10\nD.18",
+      "answer": "B",
+      "answer_image_file": "",
+      "answer_blocks": [],
+      "difficulty": 3,
+      "question_type": "单选题",
+      "knowledge": [],
+      "analysis": "**（1）核心知识点**\n列表模拟单向链表（数据域+指针域）、链表遍历与节点摘除/插入、指针改写顺序、整除取模判断与随机数范围。\n\n**（2）情境与模型**\n以随机节点 $p$ 为起点的“按整除性分区”重排：凡数据能被 $data[p][0]$ 整除的后继节点，依次摘出插到 $t$ 之后（前区），其余节点保持原相对顺序留在后区；$p$ 之前的链段不受影响。\n\n**（3）关键思路与易错点**\n先由 $head=2$ 还原链：$2\\to6\\to5\\to12\\to3\\to10\\to18$。再对 7 个 $p$ 分别模拟，末节点即原序中最后一个“不整除”节点（若全整除则为末个整除节点），结果只得 $3、10、18$，故 $5$ 不可能。\n易错：忽视 $q==t$ 时只移动 $t,q$ 而不改指针；三次指针赋值顺序颠倒导致断链；误认为对全表排序或从 head 开始处理。",
+      "content_blocks": [],
+      "sort_order": 56,
+      "created_at": "2026-12-08 10:33:52"
+    },
+    {
+      "id": 58,
+      "paper_id": 11,
+      "subject": "信息技术",
+      "image_file": "images/8aabb651692c104c16a0a8b0.png",
+      "regions": [
+        {
+          "page": 2,
+          "x": 0.0427,
+          "y": 0.4026,
+          "w": 0.7656,
+          "h": 0.2126
+        }
+      ],
+      "text": "10. 有如下程序段：\n```python\ni=0;c=\"\"\nwhile i<len(h) and h[i]<len(s):\n    k=h[i]\n    if k>=0:\n        c=c+s[k]\n    else:\n        i=i+1\n    i=i+1\n```\n若 s 为\"abc\"，h 为[2,1,1,-1,3,2]，执行该程序段后，c 的值为\n\nA.\"baa\"\nB.\"cbb\"\nC.\"baab\"\nD.\"cbbe\"",
+      "answer": "D",
+      "answer_image_file": "",
+      "answer_blocks": [],
+      "difficulty": 3,
+      "question_type": "单选题",
+      "knowledge": [],
+      "analysis": "**（1）核心知识点**\nwhile 循环与 `and` 复合条件（短路求值）、列表下标访问、字符串累加拼接，以及分支体内循环变量的多次自增。\n\n**（2）情境/模型**\n\"索引数组映射取值\"模型：用 $h$ 中的值作 $s$ 的下标间接取字符；负值作跳过标记，条件 $h[i]<\\text{len}(s)$ 起越界过滤（终止）作用。\n\n**（3）关键思路与易错点**\n逐轮列表跟踪 $i,k,c$：$i=0,1,2$ 依次取 $s[2],s[1],s[1]$ 得 \"cbb\"；$i=3$ 时 $k=-1$，else 内 `i+1` 与末尾 `i+1` 共加 2，跳到 $i=5$，取 $s[2]$ 得 \"cbbe\"，$i=6$ 越界结束，选 **D**。\n易错：忽略 else 分支的额外自增（误答 C）；或以为遇到 $h[4]=3$ 才判断终止——该元素已被跳过，未参与条件判断。",
+      "content_blocks": [],
+      "sort_order": 57,
+      "created_at": "2026-12-08 10:36:01"
+    },
+    {
+      "id": 59,
+      "paper_id": 11,
+      "subject": "信息技术",
+      "image_file": "images/bad0e5486d87267b15f56b6c.png",
+      "regions": [
+        {
+          "page": 2,
+          "x": 0.0558,
+          "y": 0.6133,
+          "w": 0.916,
+          "h": 0.315
+        }
+      ],
+      "text": "11. 有如下程序段：\n```python\ndef hw(head,d):\n    #算法流程图如第 11 题图所示，代码略\n#将 head 和 d 初始化为给定值，代码略\n#head 是整型变量，列表 d 每个元素包含两个整型数据项\nhead=hw(head,d)\np=head\nwhile p!=-1:\n    print(d[p][0])\n    p=d[p][1]\n```\n执行如下程序段，输出的数据依次为 6、4、2、1、3、5，则 d 的初始值可能为\n\nA.[[1,1],[3,2],[2,3],[5,4],[4,5],[6,-1]]\nB.[[3,1],[4,2],[1,3],[2,4],[6,5],[5,-1]]\nC.[[1,1],[6,2],[3,3],[4,4],[5,5],[2,-1]]\nD.[[5,1],[4,2],[3,3],[2,4],[1,5],[6,-1]]\n\n![图示](bbox:0.70,0.10,0.28,0.75|width=50)\n\n第 11 题图",
+      "answer": "A",
+      "answer_image_file": "",
+      "answer_blocks": [],
+      "difficulty": 3,
+      "question_type": "单选题",
+      "knowledge": [],
+      "analysis": "**（1）核心知识点**\n用列表模拟静态链表：$d[p][0]$ 为数据域、$d[p][1]$ 为后继指针（$-1$ 表结束）；链表的遍历与头插法/尾插法重建。\n\n**（2）情境与模型**\n单链表按条件重组模型：遍历原链，偶数节点用头插法插入新链前部（导致逆序），奇数节点尾插保持原相对次序。\n\n**（3）关键思路与易错点**\n由输出 $6,4,2,1,3,5$ 反推：偶数段降序说明头插逆序，奇数段升序说明保序，故原链遍历序应为 $1,3,2,5,4,6$。从 head 出发沿 $p=d[p][1]$ 逐项追踪四个选项，只有 A 符合。\n易错：把下标当数据、混淆两个数据项；忽略头插会颠倒顺序而误判为整体逆置；未注意 $-1$ 的终止条件。答案：A。",
+      "content_blocks": [],
+      "sort_order": 58,
+      "created_at": "2026-12-08 10:36:10"
+    },
+    {
+      "id": 60,
+      "paper_id": 11,
+      "subject": "信息技术",
+      "image_file": "images/fc577211b94378c7799b8097.png",
+      "regions": [
+        {
+          "page": 3,
+          "x": 0.0633,
+          "y": 0.0572,
+          "w": 0.8768,
+          "h": 0.4233
+        }
+      ],
+      "text": "12. 有一个长度为 12 的列表 s，部分数据如第 12 题图所示。已知列表中的元素为 1，2，3，且各出现 4 次。有如下 Python 程序段：\n\n| i | 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 |\n|---|---|---|---|---|---|---|---|---|---|---|----|----|\n| s[i] | 3 | 1 | 1 | 2 | 2 |   |   |   |   | 3 | 2  | 3  |\n\n<div style=\"text-align: center;\">第 12 题图</div>\n\n```python\nst=[[0]*2 for i in range(12)]\ntop=-1\ni=0\nwhile i<len(s):\n    if top!=-1 and s[i]==st[top][0]:\n        st[top][1]+=1\n        if st[top][1]==3:\n            while i<len(s) and s[i]==st[top][0]:\n                i=i+1\n            i=i-1\n            top=top-1\n    else:\n        top+=1\n        st[top]=[s[i],1]\n    i=i+1\n```\n\n执行该程序段后，len(st[:top+1])的最小值可能为\n\nA.1\nB.2\nC.3\nD.4",
+      "answer": "B",
+      "answer_image_file": "",
+      "answer_blocks": [],
+      "difficulty": 3,
+      "question_type": "单选题",
+      "knowledge": [],
+      "analysis": "**（1）核心知识点**\n栈的模拟与应用（二维列表作栈，`st[top][0]`存值、`[1]`存连续个数）、`top`指针与切片`st[:top+1]`长度即`top+1`、循环与索引控制、分类枚举。\n\n**（2）情境模型**\n\"连续相同元素达 3 个即消除\"的消消乐（祖玛）模型：栈中记录\"值+连续长度\"，长度到 3 则跳过该段并出栈，属于游程压缩＋消除。\n\n**（3）关键思路与易错**\n先由\"1、2、3 各 4 次\"推出第 5~8 位为 $\\{1,1,2,3\\}$ 的排列，共 12 种，逐一模拟取最小。\n易错点：①出栈后栈顶恢复为前面的值，**被消除段隔开的相同元素会合并计数**（如 1,1 与后面的 1 合成 3 再消除），这是本题关键；②`while`跳段后有`i=i-1`与末尾`i=i+1`的抵消，勿多跳或漏跳；③所求是`top+1`（有效栈元素数），不是 12。\n最优填法 2,1,1,3 触发连锁消除，末两位 2、3 不同必各占一格，故最小为 2，选 **B**。",
+      "content_blocks": [],
+      "sort_order": 59,
+      "created_at": "2026-12-08 10:36:19"
+    },
+    {
+      "id": 61,
+      "paper_id": 10,
+      "subject": "信息技术",
+      "image_file": "images/de698fa8e73474af68219e53.png",
+      "regions": [
+        {
+          "page": 2,
+          "x": 0.0511,
+          "y": 0.7022,
+          "w": 0.8665,
+          "h": 0.2354
+        }
+      ],
+      "text": "10. 有如下 Python 程序段：\n```python\ns = \"python\"\nk, i = 2, 0\nwhile len(s) != 0:\n    i = (i + k - 1) % len(s)\n    print(s[i], end=\"\")\n    s = s[:i] + s[i + 1:]\n    k += 1\n```\n程序运行后，输出的结果为\n\nA.yohpnt\nB.yhntpo\nC.tpynho\nD.python",
+      "answer": "A",
+      "answer_image_file": "",
+      "answer_blocks": [],
+      "difficulty": 3,
+      "question_type": "单选题",
+      "knowledge": [],
+      "analysis": "**（1）核心知识点**\nwhile 循环与循环终止条件（`len(s)!=0`）、取模运算实现环形定位、字符串切片拼接删除元素、多变量的迭代更新。\n\n**（2）情境/模型**\n约瑟夫环（出圈）问题的变体：把字符串视为环形序列，步长 $k$ 每轮递增 1，逐个\"出圈\"并输出，用字符串切片模拟环形结构的删除。\n\n**（3）关键思路与易错点**\n- 关键是 $i$ **不重置**：每轮 $i=(i+k-1)\\bmod \\text{len}(s)$ 中的 $i$ 是上一轮的删除位置，删除后该下标恰好指向下一个元素，故只需再走 $k-1$ 步。\n- 必须用**删除后的新长度**取模，且 $k$ 每轮 $+1$。\n- 易错：把 $i$ 当作每轮从 0 起算；用旧长度取模；先删后输出导致错位；切片 `s[:i]+s[i+1:]` 写成 `s[i:]` 而漏删。\n- 逐轮列表跟踪：y→o→h→p→n→t，得 **A**。",
+      "content_blocks": [],
+      "sort_order": 60,
+      "created_at": "2026-12-08 10:42:28"
+    },
+    {
+      "id": 62,
+      "paper_id": 10,
+      "subject": "信息技术",
+      "image_file": "images/22fc0bc192b03966444e2324.png",
+      "regions": [
+        {
+          "page": 3,
+          "x": 0.0324,
+          "y": 0.0302,
+          "w": 0.8161,
+          "h": 0.2341
+        }
+      ],
+      "text": "11. 有如下 Python 程序段：\n\n```python\nfor i in range(1, n):\n    for j in range(___①___):\n        if d[j] > d[j + 1]:\n            d[j], d[j + 1] = d[j + 1], d[j]\n```\n\n划线处可选的表达式有：\n\n①0, n - i\n②i, n - 1\n③n - 2, i - 2, -1\n④n - i - 1, -1, -1\n⑤0, n - 2\n⑥n - 2, -1, -1\n\n其中能实现对数组 d 中的元素升序排列的有\n\nA.1个\nB.3个\nC.4个\nD.6个",
+      "answer": "B",
+      "answer_image_file": "",
+      "answer_blocks": [],
+      "difficulty": 3,
+      "question_type": "单选题",
+      "knowledge": [],
+      "analysis": "**（1）核心知识点**\n冒泡排序的双向实现与 `range(start, stop, step)` 边界（左闭右开、步长为负）的精确控制，及相邻元素交换 `d[j], d[j+1]` 的下标越界问题。\n\n**（2）模型**\n排序算法模型：外层 $n-1$ 趟，内层决定\"扫描方向\"与\"未排序区间\"。正向扫描把大数沉底（右端边界递减），反向扫描把小数浮顶（左端边界递增）。\n\n**（3）关键思路与易错**\n- ①`0, n-i`：正向、右界收缩，正确；③`n-2, i-2, -1`：反向、左界收缩，正确；⑥`n-2, -1, -1`：反向全扫描，虽冗余但正确 → 共 3 个，选 B。\n- ②起点递增却正向扫描、④反向扫描却收缩右界，方向与边界\"错配\"，均漏排；⑤右界固定为 `n-2`，末对元素永不比较。\n- 易错：把\"能跑通\"当\"能排好\"，应代入如 $[3,2,1]$ 的小数据反例验证。",
+      "content_blocks": [],
+      "sort_order": 61,
+      "created_at": "2026-12-08 10:42:36"
+    },
+    {
+      "id": 63,
+      "paper_id": 10,
+      "subject": "信息技术",
+      "image_file": "images/5026dfd234ac51684d45cff8.png",
+      "regions": [
+        {
+          "page": 3,
+          "x": 0.0259,
+          "y": 0.2617,
+          "w": 0.93,
+          "h": 0.4901
+        }
+      ],
+      "text": "12. 有如下 Python 程序：\n```python\nlnk = [[1, 1], [2, 2], [3, 3], [4, 4], [5, -1]]\nhead = 0\nfor i in range(len(a)):\n    p = head\n    while p != -1 and a[i][0] != lnk[p][0]:\n        q = p; p = lnk[p][1]\n    if ___(1)___:\n        if p == head:\n            head = ___(2)___\n        else:\n            lnk[q][1] = lnk[p][1]\n    else:\n        if lnk[p][1] != -1:\n            lnk[p][1] = ___(3)___\n```\n若 $a$ 为 `[[1, 1], [2, 0], [2, 1]]`，运行程序段后，`lnk` 为 `[[1, 1], [2, 3], [3, 3], [4, 4], [5, -1]]`，`head` 为 3。\n程序段中 (1)~(3) 处可选语句为：\n① `a[i][1] == 0`\n② `a[i][1] == 1`\n③ `q`\n④ `lnk[q][1]`\n⑤ `lnk[p][1]`\n⑥ `lnk[lnk[p][1]][1]`\n则 (1)~(3) 处语句序号依次为\n\nA.①④⑥\nB.①⑤⑥\nC.②③④\nD.②⑤⑥",
+      "answer": "D",
+      "answer_image_file": "",
+      "answer_blocks": [],
+      "difficulty": 3,
+      "question_type": "单选题",
+      "knowledge": [],
+      "analysis": "**（1）核心知识点**\n数组模拟单链表的存储与操作：`lnk[i][0]` 为数据域、`lnk[i][1]` 为后继下标，$-1$ 表示空；考查链表的查找定位与结点删除，以及循环、分支语句的逐步追踪。\n\n**（2）情境模型**\n`head` 为头指针，`p` 遍历、`q` 记录前驱。`a[i]` 是 (关键字, 操作标志)：标志为 $1$ 删除该结点本身，为 $0$ 删除其后继结点，属于\"双分支删除\"模型。\n\n**（3）关键思路与易错点**\n- 由 $a[0]=[1,1]$ 时 `p==head` 且 `q` 尚未赋值，可知 (2) 只能填 `lnk[p][1]`（⑤），排除 ④；同时该轮走删除分支，故 (1) 为 ②。\n- (3) 删后继需两步跳：`lnk[p][1]=lnk[lnk[p][1]][1]`（⑥）。\n- 易错：把 else 分支误判为插入；混淆标志 $0/1$ 的含义；忽视首轮 `q` 未定义；只验证 `head` 而忽略 `lnk[0]` 必须保持不变。",
+      "content_blocks": [],
+      "sort_order": 62,
+      "created_at": "2026-12-08 10:42:44"
+    },
+    {
+      "id": 64,
+      "paper_id": 9,
+      "subject": "信息技术",
+      "image_file": "images/cf25ebef67e304dab65035ea.png",
+      "regions": [
+        {
+          "page": 2,
+          "x": 0.0324,
+          "y": 0.4264,
+          "w": 0.5416,
+          "h": 0.1997
+        }
+      ],
+      "text": "10. 定义如下函数：\n```python\ndef f(n, k):\n    if k == n:\n        return 1\n    elif k == 0 or k > n:\n        return 0\n    else:\n        return k * f(n-1, k) + f(n-1, k-1)\n```\n执行语句 s=f(4,2)后，s的值为\n\nA.3\nB.5\nC.7\nD.9",
+      "answer": "C",
+      "answer_image_file": "",
+      "answer_blocks": [],
+      "difficulty": 3,
+      "question_type": "单选题",
+      "knowledge": [],
+      "analysis": "**（1）核心知识点**\n递归函数的执行机制：递归出口（基例）与递归关系式的识别，函数调用栈的展开与回代求值。\n\n**（2）模型**\n双分支递归（类似组合数/斯特林数递推模型），递推式为 $f(n,k)=k\\cdot f(n-1,k)+f(n-1,k-1)$，出口为 $k=n$ 返回 $1$，$k=0$ 或 $k>n$ 返回 $0$。可画递归树辅助。\n\n**（3）关键思路与易错点**\n自底向上算：$f(2,1)=1$，$f(3,1)=1$，$f(3,2)=2\\times1+1=3$，故 $f(4,2)=2\\times3+1=7$，选 C。\n易错：①漏乘系数 $k$，误当成 $f(n-1,k)+f(n-1,k-1)$ 得组合数 $6$；②忽视 `if k==n` 优先判断，把 $f(2,2)$ 当作 $0$；③递归中 $k$ 不变而 $n$ 减 $1$，注意 $k>n$ 的剪枝出口。",
+      "content_blocks": [],
+      "sort_order": 63,
+      "created_at": "2026-12-08 10:46:06"
+    },
+    {
+      "id": 65,
+      "paper_id": 9,
+      "subject": "信息技术",
+      "image_file": "images/c40023f9c7642072decfae33.png",
+      "regions": [
+        {
+          "page": 2,
+          "x": 0.0343,
+          "y": 0.6215,
+          "w": 0.8058,
+          "h": 0.3056
+        }
+      ],
+      "text": "11. 有如下 Python 程序段：\n```python\na = [2] * n + [3] * k    # n、k 均为正整数\ni, j, cnt = 0, len(a)-1, 0\nwhile i <= j:\n    m = (i + j) // 2     # ①\n    if a[m] < key :      # ②\n        i = m + 1\n    else:\n        j = m - 1\n    cnt += 1\nprint(i)\n```\n关于上述程序段，下列说法正确的是\n\nA.若key的值为3，程序的输出结果取决于列表a中元素3的个数\nB.若将①处语句修改为m=(i+j+1)//2，会影响程序的输出结果\nC.若将②处语句的加框部分修改为a[m]<=key，会影响程序的输出结果\nD.若列表a中有1000个元素，则程序运行后cnt的值可能超过10",
+      "answer": "C",
+      "answer_image_file": "",
+      "answer_blocks": [],
+      "difficulty": 3,
+      "question_type": "单选题",
+      "knowledge": [],
+      "analysis": "**（1）核心知识点**\n对分（二分）查找的边界写法与变体：`a[m]<key` 求 lower_bound（首个 $\\ge key$ 的位置），`a[m]<=key` 求 upper_bound（首个 $>key$ 的位置）；循环次数与 $\\log_2 n$ 的关系。\n\n**（2）情境/模型**\n非递减有序列表（$n$ 个 2 后接 $k$ 个 3）上的闭区间 $[i,j]$ 二分模型，`i=m+1`、`j=m-1` 保证区间严格缩小，终止时 $i=j+1$ 即为分界点。\n\n**（3）关键思路与易错**\n- A：key=3 时输出 $n$，只取决于 2 的个数，错。\n- B：$i\\le j$ 时 $(i+j+1)//2$ 仍落在 $[i,j]$ 内，结果不变，错。\n- C：改为 `<=` 后 key=2 输出 $n$ 而非 0，结果改变，正确。\n- D：$n=1000$ 时最多 $\\lfloor\\log_2 1000\\rfloor+1=10$ 次，不会超过 10。\n\n易错点：混淆两种边界含义，误以为取中方式或元素重复个数会改变查找结果。",
+      "content_blocks": [],
+      "sort_order": 64,
+      "created_at": "2026-12-08 10:46:14"
+    },
+    {
+      "id": 66,
+      "paper_id": 9,
+      "subject": "信息技术",
+      "image_file": "images/7aa0f92d69e804b2766acc2e.png",
+      "regions": [
+        {
+          "page": 3,
+          "x": 0.0521,
+          "y": 0.0507,
+          "w": 0.7628,
+          "h": 0.4008
+        }
+      ],
+      "text": "12. 有如下 Python 程序段：\n\n```python\nfrom random import randint\nn = len(a)\nd = [0] * (n + 1)\nresult = a[:]\nfor i in range(2):\n    L = randint(0, n-1)    # 随机生成一个[0,n-1]范围的整数\n    R = randint(L, n-1)\n    x = randint(0, n//2) * 2\n    d[L] += x\n    d[R+1] -= x\nfor i in range(n):\n    if i > 0:\n        d[i] += d[i-1]\n    result[i] += d[i]\n```\n\n若列表 a=[1, 2, 3, 4, 5]，运行该程序段后，result 的值不可能是\n\nA.[1, 2, 3, 4, 5]\nB.[1, 2, 5, 7, 5]\nC.[3, 8, 5, 6, 5]\nD.[5, 6, 11, 12, 9]",
+      "answer": "B",
+      "answer_image_file": "",
+      "answer_blocks": [],
+      "difficulty": 3,
+      "question_type": "单选题",
+      "knowledge": [],
+      "analysis": "**（1）核心知识点**\n差分数组与前缀和还原原数组；`randint` 取值范围与奇偶性分析；列表切片复制、区间批量修改。\n\n**（2）情境/模型**\n\"随机区间加值\"模型：两次在 $[L,R]$（$L\\le R$）上加同一增量 $x$，用 $d[L]{+}{=}x,\\ d[R+1]{-}{=}x$ 记录，最后前缀和累加到 `result`。$d$ 长度 $n+1$ 防越界；$x=2\\cdot\\text{randint}(0,2)\\in\\{0,2,4\\}$。\n\n**（3）关键思路与易错**\n求增量 $\\text{result}-a$，它必须是**至多两段常数区间**（值取自 $\\{0,2,4\\}$，可重叠叠加）之和。\n- A：全 $0$（两次 $x=0$）；\n- C：$[2,6,2,2,0]=[0,3]$ 加 $2$ 与 $[1,1]$ 加 $4$；\n- D：$[4,4,8,8,4]=$ 全区间加 $4$ 与 $[2,3]$ 加 $4$；\n- B：增量含奇数 $3$，违背偶数性，**选 B**。\n\n易错：忽视 $x$ 恒为偶数；误以为区间不可重叠或必须不同；把 $R+1$ 越界当作错误。",
+      "content_blocks": [],
+      "sort_order": 65,
+      "created_at": "2026-12-08 10:46:21"
+    },
+    {
+      "id": 69,
+      "paper_id": 8,
+      "subject": "信息技术",
+      "image_file": "images/cd3577914bddd95127f5b5ab.png",
+      "regions": [
+        {
+          "page": 2,
+          "x": 0.0539,
+          "y": 0.2074,
+          "w": 0.8431,
+          "h": 0.2705
+        }
+      ],
+      "text": "10. 有如下程序段：\n\n```python\ndef dx(h, t):\n    if h == t:\n        return \"\"\n    if h % 3 == 0:\n        a[t] = a[h]\n        return dx((h + 1) % 6, (t + 1) % 6)\n    else:\n        return a[h] + dx((h + 1) % 6, t)\na=[\"1\",\"2\",\"3\",\"4\",\"5\",\"6\"]\nprint(dx(0,5))\n```\n\n执行后显示结果是\n\nA.12453  \nB.124536  \nC.23514  \nD.235614",
+      "answer": "C",
+      "answer_image_file": "",
+      "answer_blocks": [],
+      "difficulty": 3,
+      "question_type": "单选题",
+      "knowledge": [],
+      "analysis": "**答案：C（23514）**\n\n**（1）核心知识点**\n递归函数的调用与返回、字符串拼接顺序、列表元素的原地修改（副作用）、取模运算实现下标循环。\n\n**（2）情境/模型**\n双下标 $h,t$ 在长度为 6 的环形列表上以 $(x+1)\\%6$ 前进，属\"追及型\"环形遍历模型：$h$ 每步都进，$t$ 仅在 $h\\%3=0$ 时进，直到 $h=t$ 递归终止。\n\n**（3）关键思路与易错**\n按调用栈逐层记录 $a$ 的实时状态：$h=0$ 时 $a[5]=\"1\"$；$h=3$ 时 $a[0]=\"4\"$；$h=0$（第二轮）时 $a[1]=\"4\"$。只有 `else` 分支才把 $a[h]$ 拼入结果，且拼接发生在递归返回**之前**，故顺序为 $2,3,5,1,4$。\n易错：①忽视赋值已改变列表，仍用初始值读取；②把赋值分支也当作输出（误选 D）；③漏掉最后一层返回的 \"4\"（误选 A 类）。",
+      "content_blocks": [],
+      "sort_order": 66,
+      "created_at": "2026-12-08 10:51:05"
+    },
+    {
+      "id": 70,
+      "paper_id": 8,
+      "subject": "信息技术",
+      "image_file": "images/5f1d2be8b485b642eacda8a4.png",
+      "regions": [
+        {
+          "page": 2,
+          "x": 0.0577,
+          "y": 0.4766,
+          "w": 0.8469,
+          "h": 0.2083
+        }
+      ],
+      "text": "11. 某 Python 程序段如下，列表 a 中存有 10 个互不相等的整数。\n```python\np, q = 0, 0\nfor i in range(1, len(a)):\n    if a[i] < a[q]:\n        q = i\n    else:\n        p = i\n```\n执行该程序段后 p 的值为 3，则下列表达式中一定为 True 的有\n① a[4] < a[3]      ② a[4] < a[0]      ③ a[5] < a[4]      ④ a[0] < a[4]\n\nA.1个\nB.2个\nC.3个\nD.4个",
+      "answer": "C",
+      "answer_image_file": "",
+      "answer_blocks": [],
+      "difficulty": 3,
+      "question_type": "单选题",
+      "knowledge": [],
+      "analysis": "**（1）核心知识点**\n列表遍历与条件分支、变量迭代更新；用下标追踪“前缀最小值”的算法读图与逆向推理。\n\n**（2）模型**\n$q$ 始终指向 $a[0..i]$ 中最小元素的下标（遇更小则刷新）；$p$ 记录最后一次“未刷新最小值”的下标，即最后一个非记录最小值的位置。\n\n**（3）关键思路与易错**\n$p=3$ 说明 $i=4\\sim 9$ 每次都执行 $q=i$，故 $a[4]>a[5]>\\cdots>a[9]$，且 $a[4]<\\min(a[0],a[1],a[2])\\le a[0]$；又 $i=3$ 时走 else，$a[3]>\\min(a[0..2])>a[4]$。故 ①②③ 为 True，④ 为 False，选 **C**。\n易错：误把 $p$ 当最大值下标、$q$ 当全局最小；忽略 $p=3$ 隐含 $a[3]$ 不是前缀最小值；漏判 ①。",
+      "content_blocks": [],
+      "sort_order": 67,
+      "created_at": "2026-12-08 10:51:14"
+    },
+    {
+      "id": 71,
+      "paper_id": 8,
+      "subject": "信息技术",
+      "image_file": "images/3940aabb7bc5dbeb29acba88.png",
+      "regions": [
+        {
+          "page": 2,
+          "x": 0.0633,
+          "y": 0.681,
+          "w": 0.8581,
+          "h": 0.2335
+        },
+        {
+          "page": 3,
+          "x": 0.0577,
+          "y": 0.0467,
+          "w": 0.8982,
+          "h": 0.379
+        }
+      ],
+      "text": "12. 使用列表 a 模拟链表结构，每个节点包含[数据域，指针域]。对链表进行分区整理：使所有数据值小于 x 的节点位于数据值大于等于 x 的节点之前，且小于 x 的节点保持原有相对顺序。如链表 a = [[3, 1], [1, 2], [4, 3], [2, 4], [5, -1]]，head = 0。取 x = 3，分区整理得到 1→2→3→4→5。实现该功能的程序段如下，方框处应填入的语句是\n\n```python\ndef part(head, x, a):\n    dy = len(a)\n    a.append([-1, head])\n    t = prv = dy\n    cur = head\n    while cur != -1:\n        nxt = a[cur][1]\n        if a[cur][0] < x:\n            [方框]\n        else:\n            prv = cur\n        cur = nxt\n    return a[dy][1] #返回头指针\n```\n\nA. if t == prv:\n       a[prv][1] = nxt\n       a[cur][1] = a[t][1]\n       a[t][1] = cur\n   cur = a[cur][1]\nB. if t != prv:\n       a[prv][1] = nxt\n       a[t][1] = cur\n       a[cur][1] = a[t][1]\n   t = cur\nC. if t != prv:\n       a[prv][1] = cur\n       a[cur][1] = a[t][1]\n       a[t][1] = cur\n   t = a[t][1]\nD. if t != prv:\n       a[prv][1] = nxt\n       a[cur][1] = a[t][1]\n       a[t][1] = cur\n   t = a[t][1]",
+      "answer": "D",
+      "answer_image_file": "",
+      "answer_blocks": [],
+      "difficulty": 3,
+      "question_type": "单选题",
+      "knowledge": [],
+      "analysis": "**（1）核心知识点**\n用列表模拟链表（$[$数据域, 指针域$]$）的遍历、节点摘除与插入；哨兵节点、前驱指针与尾指针的维护。\n\n**（2）情境/模型**\n单链表按阈值 $x$ 的\"稳定分区\"：新增哨兵 `a[dy]` 作虚拟头，`t` 指向已归位的\"小于 $x$\"区末尾，`prv` 为 `cur` 的前驱，`nxt` 保存后继防止断链。\n\n**（3）关键思路与易错点**\n仅当 `t != prv`（`cur` 不紧跟分区尾）才需搬移：先摘除 `a[prv][1]=nxt`，再插到 `t` 之后——必须**先** `a[cur][1]=a[t][1]` **后** `a[t][1]=cur`，顺序颠倒会造成自环（B 错）；摘除写成 `=cur` 未断链（C 错）；判断条件取反（A 错）。最后 `t=a[t][1]` 前移尾指针。答案 **D**。",
+      "content_blocks": [],
+      "sort_order": 68,
+      "created_at": "2026-12-08 10:51:32"
     }
   ],
   "export_basket": {
     "selectedIds": [
-      9,
-      8,
-      7,
-      6,
-      5,
-      11,
-      10
+      42,
+      41,
+      40,
+      39,
+      38,
+      37,
+      36,
+      35,
+      34,
+      33,
+      32,
+      31,
+      30,
+      29,
+      28,
+      27,
+      26,
+      25,
+      22,
+      21,
+      20
     ],
     "exportOpts": {
-      "title": "浙江省高中技术选考专题训练卷",
-      "subtitle": "郑老师的技术课 × 知题 AI 智能题库",
-      "fileName": "浙江高中技术专题卷",
+      "title": "技术选考专题-电控专题训练1",
+      "subtitle": "电控专题训练1",
+      "fileName": "技术选考专题-电控专题训练1",
       "pageSize": "a4",
       "margin": 18,
       "scale": 0.92,
       "showNumber": true,
       "onePerPage": false,
       "showAnswer": true
+    },
+    "activeSetId": 1
+  },
+  "question_sets": [
+    {
+      "id": 1,
+      "name": "技术选考专题-电控专题训练1",
+      "question_ids": [
+        42,
+        41,
+        40,
+        39,
+        38,
+        37,
+        36,
+        35,
+        34,
+        33,
+        32,
+        31,
+        30,
+        29,
+        28,
+        27,
+        26,
+        25,
+        22,
+        21,
+        20
+      ],
+      "export_opts": {
+        "title": "技术选考专题-电控专题训练1",
+        "subtitle": "电控专题训练1",
+        "fileName": "浙江高中技术专题卷",
+        "pageSize": "a4",
+        "margin": 18,
+        "scale": 0.92,
+        "showNumber": true,
+        "onePerPage": false,
+        "showAnswer": false
+      },
+      "created_at": "2026-12-08 07:28:34",
+      "updated_at": "2026-12-08 11:03:33"
+    },
+    {
+      "id": 2,
+      "name": "技术选考专题训练-信息程序阅读1",
+      "question_ids": [
+        48,
+        46,
+        45,
+        51,
+        50,
+        49,
+        71,
+        70,
+        69,
+        66,
+        65,
+        64,
+        63,
+        62,
+        61,
+        60,
+        59,
+        58,
+        57,
+        56,
+        55,
+        54,
+        53,
+        52
+      ],
+      "export_opts": {
+        "title": "技术选考专题训练-信息程序阅读1",
+        "subtitle": "信息程序阅读1",
+        "fileName": "浙江高中技术专题卷",
+        "pageSize": "a4",
+        "margin": 18,
+        "scale": 0.92,
+        "showNumber": true,
+        "onePerPage": false,
+        "showAnswer": false
+      },
+      "created_at": "2026-12-08 10:00:20",
+      "updated_at": "2026-12-08 11:03:13"
     }
-  }
+  ]
 }
