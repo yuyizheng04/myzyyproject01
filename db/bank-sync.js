@@ -121,7 +121,8 @@ function exportBankSnapshot() {
 
   const rawQuestions = db.prepare(
     `SELECT id, paper_id, subject, image, regions, text, answer, answer_image, answer_blocks,
-            difficulty, question_type, knowledge, analysis, content_blocks, sort_order, created_at
+            difficulty, question_type, knowledge, analysis, analysis_done, analyzed_at,
+            content_blocks, sort_order, created_at
      FROM zt_questions ORDER BY id ASC`
   ).all();
 
@@ -142,6 +143,8 @@ function exportBankSnapshot() {
       question_type: q.question_type,
       knowledge: safeParse(q.knowledge, []),
       analysis: q.analysis || '',
+      analysis_done: q.analysis_done ? 1 : 0,
+      analyzed_at: q.analyzed_at || '',
       content_blocks: safeParse(q.content_blocks, []),
       sort_order: q.sort_order,
       created_at: q.created_at
@@ -295,8 +298,9 @@ function importBankSnapshot(opts = {}) {
     const insQ = db.prepare(`
       INSERT INTO zt_questions (
         id, paper_id, subject, image, regions, text, answer, answer_image, answer_blocks,
-        difficulty, question_type, knowledge, analysis, content_blocks, sort_order, created_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        difficulty, question_type, knowledge, analysis, analysis_done, analyzed_at,
+        content_blocks, sort_order, created_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `);
     for (const q of payload.questions) {
       const imgData = loadDataUrlImage(q.image_file, q.image_inline);
@@ -315,6 +319,8 @@ function importBankSnapshot(opts = {}) {
         q.question_type || '单选题',
         JSON.stringify(Array.isArray(q.knowledge) ? q.knowledge : []),
         q.analysis || '',
+        q.analysis_done ? 1 : 0,
+        q.analyzed_at || '',
         JSON.stringify(Array.isArray(q.content_blocks) ? q.content_blocks : []),
         Number(q.sort_order) || 0,
         q.created_at || new Date().toISOString()

@@ -114,6 +114,8 @@ function initSchema() {
       question_type TEXT NOT NULL DEFAULT '单选题',
       knowledge TEXT NOT NULL DEFAULT '[]',
       analysis TEXT NOT NULL DEFAULT '',
+      analysis_done INTEGER NOT NULL DEFAULT 0,
+      analyzed_at TEXT NOT NULL DEFAULT '',
       content_blocks TEXT NOT NULL DEFAULT '[]',
       sort_order INTEGER NOT NULL DEFAULT 0,
       created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
@@ -142,6 +144,15 @@ function initSchema() {
       updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
     );
   `);
+
+  // 兼容旧版数据库平滑迁移：补充已解析标记列
+  const qCols = db.prepare('PRAGMA table_info(zt_questions)').all().map(c => c.name);
+  if (!qCols.includes('analysis_done')) {
+    db.exec('ALTER TABLE zt_questions ADD COLUMN analysis_done INTEGER NOT NULL DEFAULT 0');
+  }
+  if (!qCols.includes('analyzed_at')) {
+    db.exec("ALTER TABLE zt_questions ADD COLUMN analyzed_at TEXT NOT NULL DEFAULT ''");
+  }
 }
 
 initSchema();

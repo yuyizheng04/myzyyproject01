@@ -111,6 +111,8 @@ function formatQuestionRow(row) {
   if (!row) return null;
   return {
     ...row,
+    analysis_done: Boolean(row.analysis_done),
+    analyzed_at: row.analyzed_at || '',
     regions: safeParse(row.regions, []),
     knowledge: safeParse(row.knowledge, []),
     answer_blocks: safeParse(row.answer_blocks, []),
@@ -394,6 +396,9 @@ router.get('/questions', (req, res) => {
   if (unrecognized === '1') {
     where.push("(TRIM(q.text) = '' AND q.image != '')");
   }
+  if (req.query.unanalyzed === '1') {
+    where.push('(q.analysis_done = 0 OR TRIM(q.analysis) = \'\')');
+  }
   if (knowledge && knowledge !== '全部') {
     where.push('q.knowledge LIKE ?');
     params.push(`%"${knowledge}"%`);
@@ -432,11 +437,15 @@ router.post('/questions', (req, res) => {
 
   const maxOrder = db.prepare('SELECT COALESCE(MAX(sort_order), 0) AS m FROM zt_questions').get().m;
 
+  const analysisStr = b.analysis || '';
+  const analysisDone = b.analysis_done !== undefined ? (b.analysis_done ? 1 : 0) : (analysisStr.trim() ? 1 : 0);
+  const analyzedAt = analysisDone ? (b.analyzed_at || new Date().toISOString()) : '';
+
   const info = db.prepare(`
     INSERT INTO zt_questions (
       paper_id, subject, image, regions, text, answer, answer_image, answer_blocks,
-      difficulty, question_type, knowledge, analysis, content_blocks, sort_order
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      difficulty, question_type, knowledge, analysis, analysis_done, analyzed_at, content_blocks, sort_order
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
   `).run(
     paperId,
     subject,
@@ -449,7 +458,9 @@ router.post('/questions', (req, res) => {
     Math.max(1, Math.min(5, Number(b.difficulty) || 3)),
     (b.question_type || '单选题').trim(),
     JSON.stringify(knowledgeArr),
-    b.analysis || '',
+    analysisStr,
+    analysisDone,
+    analyzedAt,
     JSON.stringify(contentBlocksArr),
     maxOrder + 1
   );
@@ -478,6 +489,22 @@ router.patch('/questions/:id', (req, res) => {
   const nextSubject = (b.subject ?? existing.subject).trim();
   const nextKnowledge = Array.isArray(b.knowledge) ? JSON.stringify(b.knowledge) : existing.knowledge;
 
+  const nextAnalysis = b.analysis !== undefined ? b.analysis : existing.analysis;
+  let nextAnalysisDone = existing.analysis_done ? 1 : 0;
+  let nextAnalyzedAt = existing.analyzed_at || '';
+  if (b.analysis_done !== undefined) {
+    nextAnalysisDone = b.analysis_done ? 1 : 0;
+    nextAnalyzedAt = nextAnalysisDone ? (b.analyzed_at || existing.analyzed_at || new Date().toISOString()) : '';
+  } else if (b.analysis !== undefined) {
+    if (!String(nextAnalysis || '').trim()) {
+      nextAnalysisDone = 0;
+      nextAnalyzedAt = '';
+    } else if (nextAnalysis !== existing.analysis) {
+      nextAnalysisDone = 1;
+      nextAnalyzedAt = new Date().toISOString();
+    }
+  }
+
   db.prepare(`
     UPDATE zt_questions SET
       subject = ?,
@@ -491,6 +518,8 @@ router.patch('/questions/:id', (req, res) => {
       question_type = ?,
       knowledge = ?,
       analysis = ?,
+      analysis_done = ?,
+      analyzed_at = ?,
       content_blocks = ?
     WHERE id = ?
   `).run(
@@ -504,7 +533,9 @@ router.patch('/questions/:id', (req, res) => {
     b.difficulty !== undefined ? Math.max(1, Math.min(5, Number(b.difficulty) || 3)) : existing.difficulty,
     b.question_type !== undefined ? String(b.question_type).trim() : existing.question_type,
     nextKnowledge,
-    b.analysis !== undefined ? b.analysis : existing.analysis,
+    nextAnalysis,
+    nextAnalysisDone,
+    nextAnalyzedAt,
     Array.isArray(b.content_blocks) ? JSON.stringify(b.content_blocks) : existing.content_blocks,
     id
   );
@@ -1010,7 +1041,8 @@ router.post('/ai/analyze-question', async (req, res) => {
     const analysis = stripOuterMarkdownFence(raw);
     let updated = null;
     if (questionId) {
-      db.prepare('UPDATE zt_questions SET analysis = ? WHERE id = ?').run(analysis, Number(questionId));
+      db.prepare('UPDATE zt_questions SET analysis = ?, analysis_done = 1, analyzed_at = ? WHERE id = ?')
+        .run(analysis, new Date().toISOString(), Number(questionId));
       const row = db.prepare('SELECT q.*, p.title AS paper_title, p.year AS paper_year, p.grade AS paper_grade FROM zt_questions q LEFT JOIN zt_papers p ON q.paper_id = p.id WHERE q.id = ?').get(Number(questionId));
       updated = formatQuestionRow(row);
       safeExportBankSnapshot();
@@ -1118,41 +1150,247 @@ function withDateSuffix(text, sep = ' ') {
   return `${base}${sep}${stamp}`;
 }
 
-function prettifyLatex(str) {
-  const clean = (e) => String(e || '')
-    .replace(/\\text\{([^}]*)\}/g, '$1')
-    .replace(/\\mathrm\{([^}]*)\}/g, '$1')
-    .replace(/\\varphi\b/g, 'φ')
-    .replace(/\\Omega\b/g, 'Ω')
-    .replace(/\\mu\b/g, 'μ')
-    .replace(/\\times\b/g, '×')
-    .replace(/\\cdot\b/g, '·')
-    .replace(/\\leq\b|\\le\b/g, '≤')
-    .replace(/\\geq\b|\\ge\b/g, '≥')
-    .replace(/\\neq\b|\\ne\b/g, '≠')
-    .replace(/\\approx\b/g, '≈')
-    .replace(/\\pm\b/g, '±')
-    .replace(/\\leftarrow\b|\\gets\b/g, '←')
-    .replace(/\\rightarrow\b|\\to\b/g, '→')
-    .replace(/\\cdots\b|\\dots\b/g, '…')
-    .replace(/\\frac\{([^}]*)\}\{([^}]*)\}/g, '($1)/($2)')
-    .replace(/_\{([^}]*)\}/g, '$1')
-    .replace(/\^\{([^}]*)\}/g, '^$1')
-    .replace(/\\([a-zA-Z]+)/g, '$1')
-    .trim();
-  return String(str || '')
+const DOCX_LATEX_SYMBOLS = {
+  varphi: 'φ', phi: 'φ', Phi: 'Φ', Omega: 'Ω', omega: 'ω',
+  mu: 'μ', tau: 'τ', alpha: 'α', beta: 'β', gamma: 'γ', Gamma: 'Γ',
+  delta: 'δ', Delta: 'Δ', theta: 'θ', Theta: 'Θ', lambda: 'λ',
+  pi: 'π', eta: 'η', rho: 'ρ', sigma: 'σ', Sigma: 'Σ', epsilon: 'ε', varepsilon: 'ε',
+  times: '×', cdot: '·', div: '÷', pm: '±', mp: '∓',
+  leq: '≤', le: '≤', geq: '≥', ge: '≥', neq: '≠', ne: '≠',
+  approx: '≈', equiv: '≡', sim: '~', propto: '∝', infty: '∞',
+  leftarrow: '←', gets: '←', rightarrow: '→', to: '→', leftrightarrow: '↔',
+  Leftarrow: '⇐', Rightarrow: '⇒', Leftrightarrow: '⇔',
+  uparrow: '↑', downarrow: '↓',
+  cdots: '…', dots: '…', ldots: '…',
+  lfloor: '⌊', rfloor: '⌋', lceil: '⌈', rceil: '⌉',
+  in: '∈', notin: '∉', subset: '⊂', subseteq: '⊆', cup: '∪', cap: '∩',
+  circ: '°', degree: '°', angle: '∠', perp: '⊥', parallel: '∥',
+  bmod: ' mod ', mod: ' mod ',
+  log: 'log', ln: 'ln', sin: 'sin', cos: 'cos', tan: 'tan', max: 'max', min: 'min',
+  left: '', right: '', big: '', Big: '', bigg: '', Bigg: '',
+  displaystyle: '', textstyle: '', limits: ''
+};
+const DOCX_UPRIGHT_WRAPPERS = new Set(['text', 'mathrm', 'textrm', 'operatorname', 'mathbf', 'textbf', 'mathsf']);
+const DOCX_ITALIC_WRAPPERS = new Set(['mathit', 'textit']);
+const DOCX_OVERLINE_WRAPPERS = new Set(['overline', 'bar']);
+const DOCX_UNDERLINE_WRAPPERS = new Set(['underline']);
+const DOCX_FRAC_CMDS = new Set(['frac', 'dfrac', 'tfrac']);
+const DOCX_BARE_SUB_RE = /(?<![A-Za-z0-9_])([uUIRVCL])_(?:\{([^}]+)\}|([io0-9]|p[1-9]|P[1-9]|t[1-9]?|T[1-9]?|B|C|E|BE|CE|CES|CC|ref|REF|OM|VD|max|min))(?![A-Za-z0-9_])/g;
+
+function pushDocxSeg(out, text, style) {
+  if (!text) return;
+  const seg = {
+    text,
+    sub: Boolean(style.sub),
+    sup: Boolean(style.sup),
+    italic: Boolean(style.italic),
+    underline: Boolean(style.underline)
+  };
+  const prev = out[out.length - 1];
+  if (prev && prev.sub === seg.sub && prev.sup === seg.sup && prev.italic === seg.italic && prev.underline === seg.underline) {
+    prev.text += seg.text;
+  } else {
+    out.push(seg);
+  }
+}
+
+function readDocxBraced(str, startPos) {
+  let i = startPos;
+  while (i < str.length && str[i] === ' ') i++;
+  if (i >= str.length || str[i] !== '{') return null;
+  let depth = 1;
+  let j = i + 1;
+  while (j < str.length && depth > 0) {
+    if (str[j] === '\\' && j + 1 < str.length) { j += 2; continue; }
+    if (str[j] === '{') depth++;
+    else if (str[j] === '}') depth--;
+    j++;
+  }
+  return depth === 0
+    ? { content: str.slice(i + 1, j - 1), nextPos: j }
+    : { content: str.slice(i + 1), nextPos: str.length };
+}
+
+function readDocxLatexAtom(str, startPos) {
+  let i = startPos;
+  while (i < str.length && str[i] === ' ') i++;
+  if (i >= str.length) return { content: '', nextPos: i };
+  if (str[i] === '{') return readDocxBraced(str, i);
+  if (str[i] === '\\') {
+    const m = str.slice(i + 1).match(/^([a-zA-Z]+)/);
+    if (m) {
+      const cmd = m[1];
+      const next = i + 1 + cmd.length;
+      if (DOCX_UPRIGHT_WRAPPERS.has(cmd) || DOCX_ITALIC_WRAPPERS.has(cmd) || DOCX_OVERLINE_WRAPPERS.has(cmd) || DOCX_UNDERLINE_WRAPPERS.has(cmd)) {
+        const grp = readDocxBraced(str, next);
+        if (grp) return { content: str.slice(i, grp.nextPos), nextPos: grp.nextPos };
+      }
+      return { content: '\\' + cmd, nextPos: next };
+    }
+    if (i + 1 < str.length) return { content: str.slice(i, i + 2), nextPos: i + 2 };
+  }
+  return { content: str[i], nextPos: i + 1 };
+}
+
+function parseDocxLatex(expr, style = {}, out = []) {
+  const s = String(expr || '').trim();
+  let i = 0;
+  while (i < s.length) {
+    const ch = s[i];
+    if (ch === '\\') {
+      if (i + 1 >= s.length) break;
+      const nxt = s[i + 1];
+      if (nxt === ',' || nxt === ';' || nxt === ':' || nxt === ' ') { pushDocxSeg(out, ' ', { ...style, italic: false }); i += 2; continue; }
+      if (nxt === '!') { i += 2; continue; }
+      if (nxt === '{' || nxt === '}' || nxt === '%' || nxt === '_' || nxt === '&' || nxt === '#' || nxt === '$') {
+        pushDocxSeg(out, nxt, { ...style, italic: false });
+        i += 2;
+        continue;
+      }
+      const m = s.slice(i + 1).match(/^([a-zA-Z]+)/);
+      if (m) {
+        const cmd = m[1];
+        i += 1 + cmd.length;
+        if (cmd === 'quad') { pushDocxSeg(out, '  ', { ...style, italic: false }); continue; }
+        if (cmd === 'qquad') { pushDocxSeg(out, '    ', { ...style, italic: false }); continue; }
+        if (DOCX_UPRIGHT_WRAPPERS.has(cmd)) {
+          const grp = readDocxLatexAtom(s, i); i = grp.nextPos;
+          parseDocxLatex(grp.content, { ...style, upright: true, italic: false }, out);
+          continue;
+        }
+        if (DOCX_ITALIC_WRAPPERS.has(cmd)) {
+          const grp = readDocxLatexAtom(s, i); i = grp.nextPos;
+          parseDocxLatex(grp.content, { ...style, upright: false, forceItalic: true }, out);
+          continue;
+        }
+        if (DOCX_UNDERLINE_WRAPPERS.has(cmd)) {
+          const grp = readDocxLatexAtom(s, i); i = grp.nextPos;
+          parseDocxLatex(grp.content, { ...style, underline: true }, out);
+          continue;
+        }
+        if (DOCX_OVERLINE_WRAPPERS.has(cmd)) {
+          const grp = readDocxLatexAtom(s, i); i = grp.nextPos;
+          parseDocxLatex(grp.content, style, out);
+          continue;
+        }
+        if (DOCX_FRAC_CMDS.has(cmd)) {
+          const num = readDocxLatexAtom(s, i);
+          const den = readDocxLatexAtom(s, num.nextPos);
+          i = den.nextPos;
+          const numSegs = parseDocxLatex(num.content, style, []);
+          const denSegs = parseDocxLatex(den.content, style, []);
+          const wrapNum = /[+\-\s]/.test(numSegs.map(x => x.text).join(''));
+          const wrapDen = /[+\-\s*/·×]/.test(denSegs.map(x => x.text).join(''));
+          if (wrapNum) pushDocxSeg(out, '(', { ...style, italic: false });
+          numSegs.forEach(sg => pushDocxSeg(out, sg.text, sg));
+          if (wrapNum) pushDocxSeg(out, ')', { ...style, italic: false });
+          pushDocxSeg(out, '/', { ...style, italic: false });
+          if (wrapDen) pushDocxSeg(out, '(', { ...style, italic: false });
+          denSegs.forEach(sg => pushDocxSeg(out, sg.text, sg));
+          if (wrapDen) pushDocxSeg(out, ')', { ...style, italic: false });
+          continue;
+        }
+        if (Object.prototype.hasOwnProperty.call(DOCX_LATEX_SYMBOLS, cmd)) {
+          const sym = DOCX_LATEX_SYMBOLS[cmd];
+          if (sym) pushDocxSeg(out, sym, { ...style, italic: false });
+          if ((!sym || !/[a-zA-Z]$/.test(sym)) && s[i] === ' ' && s[i + 1] !== '\\') {
+            i++;
+          }
+          continue;
+        }
+        pushDocxSeg(out, cmd, { ...style, italic: false });
+        continue;
+      }
+      i += 1;
+      continue;
+    }
+    if (ch === '_') {
+      const grp = readDocxLatexAtom(s, i + 1); i = grp.nextPos;
+      parseDocxLatex(grp.content, { ...style, sub: true, sup: false }, out);
+      continue;
+    }
+    if (ch === '^') {
+      const grp = readDocxLatexAtom(s, i + 1); i = grp.nextPos;
+      parseDocxLatex(grp.content, { ...style, sup: true, sub: false }, out);
+      continue;
+    }
+    if (ch === '{') {
+      const grp = readDocxBraced(s, i);
+      if (grp) { i = grp.nextPos; parseDocxLatex(grp.content, style, out); continue; }
+    }
+    if (/[A-Za-z]/.test(ch)) {
+      let j = i + 1;
+      while (j < s.length && /[A-Za-z]/.test(s[j])) j++;
+      const word = s.slice(i, j);
+      const useItalic = Boolean(!style.upright && (style.forceItalic || word.length === 1));
+      pushDocxSeg(out, word, { ...style, italic: useItalic });
+      i = j;
+      continue;
+    }
+    pushDocxSeg(out, ch, { ...style, italic: false });
+    i++;
+  }
+  return out;
+}
+
+function parseDocxPlainChunk(chunk, style, out) {
+  if (!chunk) return;
+  DOCX_BARE_SUB_RE.lastIndex = 0;
+  let last = 0;
+  let m;
+  while ((m = DOCX_BARE_SUB_RE.exec(chunk)) !== null) {
+    if (m.index > last) pushDocxSeg(out, chunk.slice(last, m.index), style);
+    pushDocxSeg(out, m[1], { ...style, italic: true });
+    const subTxt = m[2] !== undefined ? m[2] : m[3];
+    pushDocxSeg(out, subTxt, { ...style, sub: true, sup: false, italic: /^[a-zA-Z]$/.test(subTxt) });
+    last = m.index + m[0].length;
+  }
+  if (last < chunk.length) pushDocxSeg(out, chunk.slice(last), style);
+}
+
+function parseDocxRichSegments(str, baseStyle = {}) {
+  const normalized = String(str || '')
     .replace(/&emsp;?(?![a-zA-Z])/gi, '\u3000')
     .replace(/&ensp;?(?![a-zA-Z])/gi, ' ')
     .replace(/&nbsp;?(?![a-zA-Z])/gi, ' ')
     .replace(/<br\s*\/?>/gi, '\n')
-    .replace(/<\/?(?:div|p|center)(?:\s+[^>]*)?>/gi, '')
-    .replace(/<\/?(?:u|sub|sup|b|i|strong|em)>/gi, '')
-    .replace(/\$\$([\s\S]+?)\$\$/g, (_, e) => clean(e))
-    .replace(/\$([^$\n]+?)\$/g, (_, e) => clean(e))
-    .replace(/`([^`\n]+)`/g, '$1')
+    .replace(/<\/?(?:div|p|center|b|i|strong|em)(?:\s+[^>]*)?>/gi, '')
     .replace(/\*\*([^*\n]+)\*\*/g, '$1')
     .replace(/^###\s+/gm, '')
     .replace(/^>\s+/gm, '');
+
+  const out = [];
+  const tokenRe = /`([^`\n]+)`|\$\$([\s\S]+?)\$\$|\$([^$\n]+?)\$|<u>([\s\S]*?)<\/u>|<sub>([\s\S]*?)<\/sub>|<sup>([\s\S]*?)<\/sup>/gi;
+  let last = 0;
+  let m;
+  while ((m = tokenRe.exec(normalized)) !== null) {
+    if (m.index > last) parseDocxPlainChunk(normalized.slice(last, m.index), baseStyle, out);
+    if (m[1] !== undefined) pushDocxSeg(out, m[1], { ...baseStyle, italic: false });
+    else if (m[2] !== undefined) parseDocxLatex(m[2], baseStyle, out);
+    else if (m[3] !== undefined) parseDocxLatex(m[3], baseStyle, out);
+    else if (m[4] !== undefined) parseDocxRichSegments(m[4], { ...baseStyle, underline: true }).forEach(sg => pushDocxSeg(out, sg.text, sg));
+    else if (m[5] !== undefined) parseDocxRichSegments(m[5], { ...baseStyle, sub: true, sup: false }).forEach(sg => pushDocxSeg(out, sg.text, sg));
+    else if (m[6] !== undefined) parseDocxRichSegments(m[6], { ...baseStyle, sup: true, sub: false }).forEach(sg => pushDocxSeg(out, sg.text, sg));
+    last = m.index + m[0].length;
+  }
+  if (last < normalized.length) parseDocxPlainChunk(normalized.slice(last), baseStyle, out);
+  return out;
+}
+
+function buildDocxRichRuns(str, runOpts = {}, keepLeadingSpaces = false) {
+  let segs = parseDocxRichSegments(str);
+  if (keepLeadingSpaces && segs.length && segs[0].text) {
+    segs = [{ ...segs[0], text: segs[0].text.replace(/^ +/, m => '\u00A0'.repeat(m.length)) }, ...segs.slice(1)];
+  }
+  if (!segs.length) return [new TextRun({ text: ' ', ...runOpts })];
+  return segs.map(seg => {
+    const opts = { ...runOpts, text: seg.text };
+    if (seg.sub) opts.subScript = true;
+    if (seg.sup) opts.superScript = true;
+    if (seg.italic) opts.italics = true;
+    if (seg.underline) opts.underline = { type: UnderlineType.SINGLE, color: runOpts.color || '000000' };
+    return new TextRun(opts);
+  });
 }
 
 router.post('/export/docx', async (req, res) => {
@@ -1333,7 +1571,7 @@ router.post('/export/docx', async (req, res) => {
                     alignment: AlignmentType.CENTER,
                     spacing: { after: 0 },
                     keepLines: true,
-                    children: [new TextRun({ text: prettifyLatex(cell) || ' ', bold: ri === 0, size: 19, font: 'SimSun', color: '000000' })]
+                    children: buildDocxRichRuns(cell, { bold: ri === 0, size: 19, font: 'SimSun', color: '000000' })
                   })]
                 }))
               }));
@@ -1353,12 +1591,7 @@ router.post('/export/docx', async (req, res) => {
                   ? item.lines.map(sub => new Paragraph({
                     spacing: { after: 40 },
                     keepLines: true,
-                    children: [new TextRun({
-                      text: prettifyLatex(sub).replace(/^ +/, m => '\u00A0'.repeat(m.length)),
-                      size: 21,
-                      font: 'SimSun',
-                      color: '000000'
-                    })]
+                    children: buildDocxRichRuns(sub, { size: 21, font: 'SimSun', color: '000000' }, true)
                   }))
                   : [new Paragraph({ children: [] })];
                 return new TableCell({
@@ -1452,36 +1685,11 @@ router.post('/export/docx', async (req, res) => {
           } else {
             const isCentered = /^\s*(?:<div\s+style="\s*text-align\s*:\s*center\s*;?\s*"\s*>|<p\s+(?:align="center"|style="\s*text-align\s*:\s*center\s*;?\s*")\s*>|<center>)/i.test(line);
             const paraAlign = isCentered ? { alignment: AlignmentType.CENTER } : {};
-            const uRe = /<u>([\s\S]*?)<\/u>/gi;
-            if (uRe.test(line)) {
-              uRe.lastIndex = 0;
-              const runs = [];
-              let lastPos = 0;
-              let m;
-              while ((m = uRe.exec(line)) !== null) {
-                if (m.index > lastPos) {
-                  runs.push(new TextRun({ text: prettifyLatex(line.slice(lastPos, m.index)), size: 21, font: 'SimSun', color: '000000' }));
-                }
-                runs.push(new TextRun({
-                  text: prettifyLatex(m[1]),
-                  size: 21,
-                  font: 'SimSun',
-                  color: '000000',
-                  underline: { type: UnderlineType.SINGLE, color: '000000' }
-                }));
-                lastPos = m.index + m[0].length;
-              }
-              if (lastPos < line.length) {
-                runs.push(new TextRun({ text: prettifyLatex(line.slice(lastPos)), size: 21, font: 'SimSun', color: '000000' }));
-              }
-              qParaConfigs.push({ ...paraAlign, spacing: { after: 60 }, children: runs });
-            } else {
-              qParaConfigs.push({
-                ...paraAlign,
-                spacing: { after: 60 },
-                children: [new TextRun({ text: prettifyLatex(line), size: 21, font: 'SimSun', color: '000000' })]
-              });
-            }
+            qParaConfigs.push({
+              ...paraAlign,
+              spacing: { after: 60 },
+              children: buildDocxRichRuns(line, { size: 21, font: 'SimSun', color: '000000' })
+            });
           }
         }
       }
@@ -1501,7 +1709,7 @@ router.post('/export/docx', async (req, res) => {
             spacing: { before: 80, after: 60 },
             children: [
               new TextRun({ text: '【参考答案】', bold: true, size: 20, color: '059669', font: 'Microsoft YaHei' }),
-              new TextRun({ text: prettifyLatex(q.answer.trim()), size: 20, color: '0F172A', font: 'SimSun' })
+              ...buildDocxRichRuns(q.answer.trim(), { size: 20, color: '0F172A', font: 'SimSun' })
             ]
           });
         }
@@ -1518,7 +1726,7 @@ router.post('/export/docx', async (req, res) => {
             spacing: { before: 40, after: 140 },
             children: [
               new TextRun({ text: '【题目理解】', bold: true, size: 19, color: '2563EB', font: 'Microsoft YaHei' }),
-              new TextRun({ text: prettifyLatex(q.analysis.trim()), size: 19, color: '334155', font: 'SimSun' })
+              ...buildDocxRichRuns(q.analysis.trim(), { size: 19, color: '334155', font: 'SimSun' })
             ]
           });
         }
