@@ -151,21 +151,87 @@
     );
   }
 
-  /** 识别连续的 A/B/C/D 选项块（支持多行代码选项），用于两列排布 */
+  /**
+   * 尝试将同一行内按顺序书写的多个选项（如 "A.3 B. 4 C. 5 D. 6" 或 "A.xxx  B.yyy"）拆分为独立项。
+   * 自动跳过 HTML 标签与 KaTeX 公式内部，避免破坏标签或公式结构。
+   */
+  function splitInlineOptions(line, startLetterIdx) {
+    const seq = ['A', 'B', 'C', 'D'];
+    if (startLetterIdx >= seq.length || !matchOptionStart(line, seq[startLetterIdx])) return null;
+    const str = String(line || '');
+    const cutPoints = [{ letter: seq[startLetterIdx], start: 0 }];
+    let nextIdx = startLetterIdx + 1;
+
+    let i = 0;
+    let katexDepth = 0;
+    while (i < str.length && nextIdx < seq.length) {
+      const ch = str[i];
+      if (ch === '<') {
+        const endTag = str.indexOf('>', i);
+        if (endTag === -1) break;
+        const tag = str.slice(i, endTag + 1);
+        if (/^<span\b[^>]*class="[^"]*\bkatex\b/i.test(tag)) {
+          katexDepth++;
+        } else if (katexDepth > 0) {
+          if (/^<span\b/i.test(tag) && !/\/>$/.test(tag)) katexDepth++;
+          else if (/^<\/span\s*>/i.test(tag)) katexDepth--;
+        }
+        i = endTag + 1;
+        continue;
+      }
+      if (katexDepth === 0 && /[ \t\u3000\u00A0]/.test(ch)) {
+        let wsEnd = i;
+        while (wsEnd < str.length && /[ \t\u3000\u00A0]/.test(str[wsEnd])) wsEnd++;
+        const nextLetter = seq[nextIdx];
+        const rest = str.slice(wsEnd);
+        if (new RegExp(`^(?:[（(]${nextLetter}[)）]|${nextLetter}[.、．])`).test(rest)) {
+          cutPoints.push({ letter: nextLetter, start: wsEnd, prevEnd: i });
+          nextIdx++;
+          i = wsEnd + 1;
+          continue;
+        }
+        i = wsEnd;
+        continue;
+      }
+      i++;
+    }
+
+    if (cutPoints.length <= 1) return null;
+    const out = [];
+    for (let k = 0; k < cutPoints.length; k++) {
+      const segStart = cutPoints[k].start;
+      const segEnd = k + 1 < cutPoints.length ? cutPoints[k + 1].prevEnd : str.length;
+      out.push({ letter: cutPoints[k].letter, lines: [str.slice(segStart, segEnd).trim()] });
+    }
+    return out;
+  }
+
+  /** 识别连续的 A/B/C/D 选项块（支持同行连写及多行代码选项），用于两列排布 */
   function extractOptionBlock(lines, startIdx) {
     if (!matchOptionStart(lines[startIdx], 'A')) return null;
     const seq = ['A', 'B', 'C', 'D'];
-    const items = [{ letter: 'A', lines: [lines[startIdx]] }];
-    let expectedIdx = 1;
+    const firstSplit = splitInlineOptions(lines[startIdx], 0);
+    const items = firstSplit ? firstSplit : [{ letter: 'A', lines: [lines[startIdx]] }];
+    let expectedIdx = items.length;
+    let lastWasInlineSplit = Boolean(firstSplit);
     let j = startIdx + 1;
 
     while (j < lines.length) {
+      if (expectedIdx >= seq.length && lastWasInlineSplit) break;
       const ln = lines[j];
       if (isOptionBlockStopLine(ln)) break;
 
       if (expectedIdx < seq.length && matchOptionStart(ln, seq[expectedIdx])) {
-        items.push({ letter: seq[expectedIdx], lines: [ln] });
-        expectedIdx++;
+        const rowSplit = splitInlineOptions(ln, expectedIdx);
+        if (rowSplit) {
+          items.push(...rowSplit);
+          expectedIdx += rowSplit.length;
+          lastWasInlineSplit = true;
+        } else {
+          items.push({ letter: seq[expectedIdx], lines: [ln] });
+          expectedIdx++;
+          lastWasInlineSplit = false;
+        }
         j++;
         continue;
       }
@@ -179,6 +245,8 @@
         }
         break;
       }
+
+      if (lastWasInlineSplit) break;
 
       const curItem = items[items.length - 1];
       if (curItem.lines.length >= 10) break;
@@ -1206,18 +1274,18 @@
     // 试卷标题页眉（带导出日期如 261205）
     if (displayTitle) {
       pg.ctx.fillStyle = '#000000';
-      pg.ctx.font = `700 ${Math.round(ptToPx(18))}px ${headingFont}`;
+      pg.ctx.font = `700 ${Math.round(ptToPx(17))}px ${headingFont}`;
       pg.ctx.textAlign = 'center';
       pg.ctx.textBaseline = 'top';
       pg.ctx.fillText(displayTitle, pageW / 2, pg.y);
-      pg.y += Math.round(ptToPx(24));
+      pg.y += Math.round(ptToPx(21));
     }
     if (options.subtitle && options.subtitle.trim()) {
       pg.ctx.fillStyle = '#0f172a';
-      pg.ctx.font = `700 ${Math.round(ptToPx(11.5))}px ${headingFont}`;
+      pg.ctx.font = `700 ${Math.round(ptToPx(11))}px ${headingFont}`;
       pg.ctx.textAlign = 'center';
       pg.ctx.fillText(options.subtitle.trim(), pageW / 2, pg.y);
-      pg.y += Math.round(ptToPx(17));
+      pg.y += Math.round(ptToPx(15));
     }
     pg.ctx.strokeStyle = '#64748b';
     pg.ctx.lineWidth = 3;
@@ -1225,16 +1293,16 @@
     pg.ctx.moveTo(margin, pg.y);
     pg.ctx.lineTo(pageW - margin, pg.y);
     pg.ctx.stroke();
-    pg.y += Math.round(ptToPx(14));
+    pg.y += Math.round(ptToPx(10));
     pg.ctx.textAlign = 'left';
 
-    const bodyPx = Math.round(ptToPx(11));     // 标准五号~小四正文 (~46px @ 300DPI)
-    const bodyLineH = Math.round(ptToPx(16.5));
-    const codePx = Math.round(ptToPx(10));
-    const codeLineH = Math.round(ptToPx(14.5));
-    const ansPx = Math.round(ptToPx(10.2));
-    const ansLineH = Math.round(ptToPx(15));
-    const tblPx = Math.round(ptToPx(10));
+    const bodyPx = Math.round(ptToPx(10.5));   // 标准五号试卷正文 (~44px @ 300DPI)
+    const bodyLineH = Math.round(ptToPx(14.5));
+    const codePx = Math.round(ptToPx(9.8));
+    const codeLineH = Math.round(ptToPx(13.8));
+    const ansPx = Math.round(ptToPx(9.8));
+    const ansLineH = Math.round(ptToPx(13.8));
+    const tblPx = Math.round(ptToPx(9.8));
     const usablePageH = pageH - margin * 2;
     const makeFontSpec = (px, family, strokeWidth) => ({
       px,
@@ -1257,7 +1325,7 @@
         if (yy > safeBreaks[safeBreaks.length - 1]) safeBreaks.push(yy);
       };
       // 预留顶部安全留白，防止 Microsoft YaHei 等中文字体在 textBaseline='top' 时上沿超出离屏画布 y=0 被裁切
-      const topPad = Math.round(ptToPx(8));
+      const topPad = Math.round(ptToPx(5));
       let curY = topPad;
 
       // 用临时测量上下文计算文本换行
@@ -1265,20 +1333,20 @@
 
       // 1. 题头编号与标签
       const numPrefix = options.showNumber ? `${idx + 1}. ` : '';
-      ops.push({ type: 'text', x: 0, y: curY, text: `${numPrefix}[${q.subject} · ${q.question_type}]`, font: `700 ${Math.round(ptToPx(11))}px ${headingFont}`, color: '#0f172a' });
-      curY += Math.round(ptToPx(18));
+      ops.push({ type: 'text', x: 0, y: curY, text: `${numPrefix}[${q.subject} · ${q.question_type}]`, font: `700 ${Math.round(ptToPx(10.5))}px ${headingFont}`, color: '#0f172a' });
+      curY += Math.round(ptToPx(15.5));
 
       const pushImageOp = async (dataUrl, maxWidthRatio, maxHeightCap) => {
         try {
           const img = await loadImg(dataUrl);
           const targetW = contentW * maxWidthRatio;
-          const scale = Math.min(1.15, targetW / img.naturalWidth, maxHeightCap / img.naturalHeight);
+          const scale = Math.min(0.95, targetW / img.naturalWidth, maxHeightCap / img.naturalHeight);
           const fw = Math.round(img.naturalWidth * scale);
           const fh = Math.round(img.naturalHeight * scale);
           const xPos = Math.round((contentW - fw) / 2);
           markBreak(curY - 4);
           ops.push({ type: 'img', img, x: xPos, y: curY, w: fw, h: fh });
-          curY += fh + 24;
+          curY += fh + 16;
           markBreak(curY - 4);
           return true;
         } catch (_) {
@@ -1307,9 +1375,10 @@
             const fopts = parseFigureOpts(figMatch[6]);
             const cropped = await cropFigureFromImage(q.image, [Number(figMatch[2]), Number(figMatch[3]), Number(figMatch[4]), Number(figMatch[5])], { darken: fopts.darken, erase: fopts.erase });
             const widthPct = fopts.widthPct;
-            const ratio = 0.88 * (widthPct / 100);
-            const hCap = Math.round(1060 * (widthPct / 100));
-            if (cropped && await pushImageOp(cropped, ratio, Math.max(280, hCap))) {
+            const userScale = Math.max(0.5, Math.min(1.0, Number(options.scale) || 0.92));
+            const ratio = 0.78 * userScale * (widthPct / 100);
+            const hCap = Math.round(780 * userScale * (widthPct / 100));
+            if (cropped && await pushImageOp(cropped, ratio, Math.max(240, hCap))) {
               embeddedInlineFig = true;
             }
             continue;
@@ -1435,6 +1504,10 @@
               }
               curY += codeLineH;
             }
+          } else if (!rawLn.trim()) {
+            // 空行仅保留轻量段间距，避免空行占满整行造成大片留白
+            curY += Math.round(bodyLineH * 0.28);
+            markBreak(curY - 4);
           } else {
             const isCentered = /^\s*(?:<div\s+style="\s*text-align\s*:\s*center\s*;?\s*"\s*>|<p\s+(?:align="center"|style="\s*text-align\s*:\s*center\s*;?\s*")\s*>|<center>)/i.test(rawLn);
             const segs = parseRichTextToSegments(rawLn);
@@ -1447,13 +1520,17 @@
             }
           }
         }
-        curY += Math.round(ptToPx(6));
+        curY += Math.round(ptToPx(4));
       }
 
       // 3. 仅在尚未识别为文字题时绘制原始整图（已识字纯代码/文字题不再重复附上原图）
       if (q.image && !embeddedInlineFig && !(q.text && q.text.trim())) {
-        await pushImageOp(q.image, Number(options.scale) || 0.94, 1500);
+        await pushImageOp(q.image, Number(options.scale) || 0.92, 1280);
       }
+
+      // 记录题目主体（题干 + 配图 + 选项）结束位置，便于附带答案时避免因解析过长把整道题推至下一页
+      const questionBodyEndY = curY;
+      markBreak(questionBodyEndY);
 
       // 4. 参考答案与解析
       if (options.showAnswer) {
@@ -1566,19 +1643,20 @@
           qctx.drawImage(op.img, op.x, op.y, op.w, op.h);
         }
       }
-      return { canvas: qc, safeBreaks };
+      return { canvas: qc, safeBreaks, questionBodyEndY };
     }
 
-    const qGap = Math.round(ptToPx(6));
+    const qGap = Math.round(ptToPx(5));
 
     for (let i = 0; i < questions.length; i++) {
       const q = questions[i];
-      const { canvas: qCanvas, safeBreaks } = await renderQuestionToCanvas(q, i);
+      const { canvas: qCanvas, safeBreaks, questionBodyEndY } = await renderQuestionToCanvas(q, i);
       const qH = qCanvas.height;
 
-      // 强制一题一页 或 整题防跨页（当前页剩余放不下整题，且整题不超过单页高度 -> 整题移至下一页页首）
+      // 强制一题一页 或 整题防跨页；但若当前页仍有大块余白（>=40%）且题目主体（不含答案解析）可完整放下，则先排题目、解析顺延下一页，避免底部出现大片空白
       const remainingH = (pageH - margin) - pg.y;
-      if (pg.hasItem && (options.onePerPage || (qH > remainingH && qH <= usablePageH))) {
+      const canFitBodyWithBigSpace = Boolean(options.showAnswer) && remainingH >= usablePageH * 0.40 && questionBodyEndY <= remainingH;
+      if (pg.hasItem && (options.onePerPage || (qH > remainingH && qH <= usablePageH && !canFitBodyWithBigSpace))) {
         await flush();
         pg = newPageCanvas();
       }

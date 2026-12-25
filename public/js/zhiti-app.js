@@ -59,7 +59,7 @@
     questionSets: [], // 数据库中已保存的题单列表
     activeSetId: null, // 当前加载的题单 ID（null 表示新建/未存档状态）
     bankPage: 1,
-    bankPageSize: 4,
+    bankPageSize: 8,
     exportPage: 1,
     exportPageSize: 10,
     filters: {
@@ -1084,13 +1084,13 @@
     };
   }
 
-  // ==================== 3. 智能题库视图（每页 4 题，双列网格，上下分页） ====================
+  // ==================== 3. 智能题库视图（每页 8 题，四列网格，上下分页） ====================
   function renderBankView(elRoot) {
     const unrecognizedCount = zt.questions.filter(q => !q.text.trim() && q.image).length;
     const unanalyzedCount = zt.questions.filter(q => (q.text || '').trim() && !(q.analysis_done && (q.analysis || '').trim())).length;
     const analyzableCount = zt.questions.filter(q => (q.text || '').trim()).length;
     const totalCount = zt.questions.length;
-    const pageSize = zt.bankPageSize || 4;
+    const pageSize = zt.bankPageSize || 8;
     const totalPages = Math.max(1, Math.ceil(totalCount / pageSize));
     zt.bankPage = Math.max(1, Math.min(totalPages, zt.bankPage || 1));
     const startIdx = (zt.bankPage - 1) * pageSize;
@@ -3607,8 +3607,8 @@
           toastFn('请先选择至少一道题目再保存题单');
           return;
         }
-        const suggested = (zt.exportOpts.subtitle && zt.exportOpts.subtitle.trim())
-          || (zt.exportOpts.title && zt.exportOpts.title.trim())
+        const suggested = (zt.exportOpts.title && zt.exportOpts.title.trim())
+          || (zt.exportOpts.subtitle && zt.exportOpts.subtitle.trim())
           || `题单 ${zt.questionSets.length + 1}`;
         const name = prompt('请输入新题单名称（将以独立记录存入数据库，不会覆盖旧题单）：', suggested);
         if (name === null) return;

@@ -240,9 +240,9 @@ body {
 .app-root {
   position: relative;
   z-index: 1;
-  max-width: 1440px;
+  max-width: 1840px;
   margin: 0 auto;
-  padding: 26px 28px 56px;
+  padding: 22px 20px 56px;
 }
 
 .hidden {
