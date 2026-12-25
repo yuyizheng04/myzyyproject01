@@ -193,6 +193,17 @@
         i = wsEnd;
         continue;
       }
+      // 兼容 OCR 漏掉空格导致中文/标点/闭合标签直接粘连下一个选项（如 "A.春、夏、秋、冬B. 夏、秋、春、冬"）
+      if (katexDepth === 0 && i > cutPoints[cutPoints.length - 1].start + 2) {
+        const prevCh = str[i - 1];
+        const nextLetter = seq[nextIdx];
+        if (!/[A-Za-z0-9_.\u200B]/.test(prevCh) && new RegExp(`^(?:[（(]${nextLetter}[)）]|${nextLetter}[.、．])`).test(str.slice(i))) {
+          cutPoints.push({ letter: nextLetter, start: i, prevEnd: i });
+          nextIdx++;
+          i++;
+          continue;
+        }
+      }
       i++;
     }
 
@@ -422,7 +433,9 @@
       .replace(/`([^`]+)`/g, '<code class="zt-inline-code">$1</code>')
       .replace(/\*\*([^*\n]+)\*\*/g, '<strong>$1</strong>')
       .replace(/^### (.+)$/gm, '<div class="zt-md-h3">$1</div>')
-      .replace(/^&gt; (.+)$/gm, '<div class="zt-md-quote">$1</div>');
+      .replace(/^&gt; (.+)$/gm, '<div class="zt-md-quote">$1</div>')
+      // 修正 Windows 微软雅黑中带圈数字（①-⑳）基线下沉问题，使其与英文字母及汉字垂直居中对齐
+      .replace(/[\u2460-\u2473]/g, '<span class="zt-circled-num">$&</span>');
 
     // 4. 还原 KaTeX 渲染结果
     html = html.replace(/@@MATH_TOKEN_(\d+)@@/g, (_, idxStr) => {
