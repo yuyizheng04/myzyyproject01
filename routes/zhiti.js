@@ -260,7 +260,102 @@ function blocksToMarkdownText(blocks) {
   return lines.join('\n');
 }
 
+/** 根据题干结构智能推断题型，避免把多小题综合大题/非选择题误标为「单选题」 */
+function inferQuestionTypeFromText(text, currentType = '单选题') {
+  const cur = String(currentType || '单选题').trim() || '单选题';
+  const raw = String(text || '').replace(/\r\n/g, '\n').trim();
+  if (!raw) return cur;
+
+  // 仅当当前题型为默认「单选题」或空时自动纠偏，尊重用户手动指定的其他题型
+  if (cur !== '单选题') return cur;
+
+  const noImg = raw.replace(/!\[[^\]]*\]\([^)]*\)/g, '');
+  const noCode = noImg.replace(/```[\s\S]*?```/g, '');
+  const lines = noCode.split('\n');
+
+  const optALines = [];
+  lines.forEach((line, idx) => {
+    if (/^\s*(?:[（(]?A[)）]|A[.、．])\s*\S/.test(line)) optALines.push(idx);
+  });
+  const optACount = optALines.length;
+  const firstOptA = optACount > 0 ? optALines[0] : -1;
+
+  // 1. 多组 A/B/C/D 选项（一材多题或含多个选择小题的综合大题） -> 综合题
+  if (optACount >= 2) return '综合题';
+
+  // 2. 明确包含「非选择题」或「阅读下列材料，回答第 X 至 Y 题」 -> 综合题
+  if (/非选择题|阅读下列材料[^。\n]{0,12}回答第\s*\d+\s*[至\-~—]\s*\d+\s*题/.test(noCode)) {
+    return '综合题';
+  }
+
+  // 3. 含 ≥2 个括号小题 (1)、(2)... 且并非全部位于唯一单选题选项 A 之前（保护程序填空单选） -> 综合题
+  const nonOptLines = lines
+    .map((line, idx) => ({ line, idx }))
+    .filter(({ line }) => !/^\s*(?:[（(]?[A-D][)）]|[A-D][.、．])\s*/.test(line));
+  const parenHits = [];
+  const parenSeen = new Set();
+  for (const { line, idx } of nonOptLines) {
+    const re = /[（(](\d{1,2})[)）]/g;
+    let m;
+    while ((m = re.exec(line)) !== null) {
+      const n = Number(m[1]);
+      if (n >= 1 && n <= 20 && !parenSeen.has(n)) {
+        parenSeen.add(n);
+        parenHits.push({ n, idx });
+      }
+    }
+  }
+  if (parenHits.length >= 2 && parenSeen.has(1) && parenSeen.has(2)) {
+    const allBeforeOnlyChoice = optACount === 1 && parenHits.every(h => h.idx < firstOptA);
+    if (!allBeforeOnlyChoice) return '综合题';
+  }
+
+  // 4. 含 ≥2 个行首数字小题 1.、2.... 且并非全部位于唯一单选题选项 A 之前 -> 综合题
+  const dotHits = [];
+  const dotSeen = new Set();
+  lines.forEach((line, idx) => {
+    const m = line.match(/^\s*(\d{1,2})\s*[.、．]\s*(\S)/);
+    if (m) {
+      const n = Number(m[1]);
+      if (n >= 1 && n <= 60 && !dotSeen.has(n)) {
+        dotSeen.add(n);
+        dotHits.push({ n, idx });
+      }
+    }
+  });
+  if (dotHits.length >= 2) {
+    const allBeforeOnlyChoice = optACount === 1 && dotHits.every(h => h.idx < firstOptA);
+    if (!allBeforeOnlyChoice) return '综合题';
+  }
+
+  // 5. 唯一一组选项且题干标明多选 -> 多选题
+  if (optACount === 1 && /[（(]?\s*多选|多项选择|全部选对/.test(noCode)) {
+    return '多选题';
+  }
+
+  // 6. 无选项且明确要求代码/文字填空（不含“下列...是”这类图文选择题） -> 填空题
+  if (
+    optACount === 0 &&
+    /请在划线处填入|请补全|处应填入/.test(noCode) &&
+    !/下列.{0,20}(?:是|为|的是|合理|正确|不正确|不合理|相符|不同)/.test(noCode)
+  ) {
+    return '填空题';
+  }
+
+  return cur;
+}
+
 // ==================== 1. 试卷导入与管理 ====================
+function decoratePaperRow(p) {
+  if (!p) return p;
+  const hasFile = Boolean(p.file_path && fs.existsSync(path.join(PAPERS_DIR, path.basename(p.file_path))));
+  return {
+    ...p,
+    file_path: hasFile ? p.file_path : '',
+    has_file: hasFile
+  };
+}
+
 router.get('/papers', (req, res) => {
   const papers = db.prepare(`
     SELECT
@@ -268,7 +363,7 @@ router.get('/papers', (req, res) => {
       (SELECT COUNT(*) FROM zt_questions q WHERE q.paper_id = p.id) AS question_count
     FROM zt_papers p
     ORDER BY p.created_at DESC, p.id DESC
-  `).all();
+  `).all().map(decoratePaperRow);
   res.json({ papers });
 });
 
@@ -297,11 +392,79 @@ router.post('/papers', upload.single('file'), (req, res) => {
       VALUES (?, ?, ?, ?, ?, ?, ?, ?)
     `).run(title, year, subject, grade, pageCount, origName, sourceType, filePath);
 
-    const paper = db.prepare('SELECT *, 0 AS question_count FROM zt_papers WHERE id = ?').get(info.lastInsertRowid);
+    const paper = decoratePaperRow(db.prepare('SELECT *, 0 AS question_count FROM zt_papers WHERE id = ?').get(info.lastInsertRowid));
     safeExportBankSnapshot();
     res.status(201).json({ paper });
   } catch (err) {
     res.status(500).json({ error: '导入试卷失败：' + err.message });
+  }
+});
+
+// 为已有试卷记录匹配/重新绑定本地原始试卷文件（不新建重复试卷，完整保留已切题关联）
+router.post('/papers/:id/attach', upload.single('file'), (req, res) => {
+  const cleanupUploaded = () => {
+    if (req.file && req.file.filename) {
+      const fp = path.join(PAPERS_DIR, path.basename(req.file.filename));
+      if (fs.existsSync(fp)) {
+        try { fs.unlinkSync(fp); } catch (_) {}
+      }
+    }
+  };
+  try {
+    const id = Number(req.params.id);
+    const existing = db.prepare('SELECT * FROM zt_papers WHERE id = ?').get(id);
+    if (!existing) {
+      cleanupUploaded();
+      return res.status(404).json({ error: '试卷不存在' });
+    }
+    if (!req.file) {
+      return res.status(400).json({ error: '请选择要匹配的本地试卷文件' });
+    }
+
+    const body = req.body || {};
+    const origName = Buffer.from(req.file.originalname || '', 'latin1').toString('utf8');
+    let sourceType = (body.source_type || '').trim().toLowerCase();
+    if (!sourceType && origName) {
+      if (/\.docx$/i.test(origName)) sourceType = 'docx';
+      else if (/\.(png|jpe?g|webp|bmp)$/i.test(origName)) sourceType = 'image';
+      else sourceType = 'pdf';
+    }
+    if (!sourceType) sourceType = existing.source_type || 'pdf';
+
+    const incomingPages = Number(body.page_count);
+    const pageCount = Number.isFinite(incomingPages) && incomingPages >= 1
+      ? Math.round(incomingPages)
+      : Math.max(1, Number(existing.page_count) || 1);
+
+    const oldFilePath = existing.file_path || '';
+    const newFilePath = req.file.filename;
+
+    db.prepare(`
+      UPDATE zt_papers
+      SET file_path = ?, source_name = ?, source_type = ?, page_count = ?
+      WHERE id = ?
+    `).run(newFilePath, origName || existing.source_name || '', sourceType, pageCount, id);
+
+    // 若旧本地文件存在且无其它试卷引用，则安全清理
+    if (oldFilePath && oldFilePath !== newFilePath) {
+      const refCount = db.prepare('SELECT COUNT(*) AS c FROM zt_papers WHERE file_path = ?').get(oldFilePath).c;
+      if (refCount === 0) {
+        const oldFull = path.join(PAPERS_DIR, path.basename(oldFilePath));
+        if (fs.existsSync(oldFull)) {
+          try { fs.unlinkSync(oldFull); } catch (_) {}
+        }
+      }
+    }
+
+    const paper = decoratePaperRow(db.prepare(`
+      SELECT p.*, (SELECT COUNT(*) FROM zt_questions q WHERE q.paper_id = p.id) AS question_count
+      FROM zt_papers p WHERE p.id = ?
+    `).get(id));
+    safeExportBankSnapshot();
+    res.json({ paper });
+  } catch (err) {
+    cleanupUploaded();
+    res.status(500).json({ error: '匹配本地试卷失败：' + err.message });
   }
 });
 
@@ -441,6 +604,8 @@ router.post('/questions', (req, res) => {
   const analysisDone = b.analysis_done !== undefined ? (b.analysis_done ? 1 : 0) : (analysisStr.trim() ? 1 : 0);
   const analyzedAt = analysisDone ? (b.analyzed_at || new Date().toISOString()) : '';
 
+  const resolvedQuestionType = inferQuestionTypeFromText(b.text || '', (b.question_type || '单选题').trim());
+
   const info = db.prepare(`
     INSERT INTO zt_questions (
       paper_id, subject, image, regions, text, answer, answer_image, answer_blocks,
@@ -456,7 +621,7 @@ router.post('/questions', (req, res) => {
     b.answer_image || '',
     JSON.stringify(answerBlocksArr),
     Math.max(1, Math.min(5, Number(b.difficulty) || 3)),
-    (b.question_type || '单选题').trim(),
+    resolvedQuestionType,
     JSON.stringify(knowledgeArr),
     analysisStr,
     analysisDone,
@@ -868,8 +1033,10 @@ router.post('/ai/recognize-question', async (req, res) => {
 
     let updated = null;
     if (questionId) {
-      db.prepare('UPDATE zt_questions SET text = ?, content_blocks = ? WHERE id = ?')
-        .run(plainText, JSON.stringify(blocks), Number(questionId));
+      const existingQ = db.prepare('SELECT question_type FROM zt_questions WHERE id = ?').get(Number(questionId));
+      const inferredType = inferQuestionTypeFromText(plainText, existingQ ? existingQ.question_type : '单选题');
+      db.prepare('UPDATE zt_questions SET text = ?, content_blocks = ?, question_type = ? WHERE id = ?')
+        .run(plainText, JSON.stringify(blocks), inferredType, Number(questionId));
       const row = db.prepare('SELECT q.*, p.title AS paper_title, p.year AS paper_year, p.grade AS paper_grade FROM zt_questions q LEFT JOIN zt_papers p ON q.paper_id = p.id WHERE q.id = ?').get(Number(questionId));
       updated = formatQuestionRow(row);
       safeExportBankSnapshot();
@@ -1440,7 +1607,7 @@ router.post('/export/docx', async (req, res) => {
         children.push(new Paragraph({ children: [new PageBreak()] }));
       }
       const prefix = opts.showNumber ? `${idx + 1}. ` : '';
-      const metaTag = `[${q.subject} · ${q.question_type} · 难度${'★'.repeat(q.difficulty || 3)}]`;
+      const metaTag = `[${q.subject} · ${q.question_type}]  #${q.id}`;
       // 先收集本题所有段落配置，除末段外全部设置 keepNext: true，让 Word/WPS 自动实现整题不跨页
       const qParaConfigs = [];
 
@@ -1543,10 +1710,10 @@ router.post('/export/docx', async (req, res) => {
           if (!inCode && /^!\[[^\]]*\]\(bbox:[^)]+\)$/.test(line.trim())) {
             const figItem = qFigs[figCursor++];
             const croppedData = typeof figItem === 'string' ? figItem : (figItem && figItem.dataUrl);
-            const widthPct = (figItem && figItem.widthPct) ? Math.max(25, Math.min(100, Number(figItem.widthPct))) : 100;
+            const widthPct = (figItem && figItem.widthPct) ? Math.max(25, Math.min(150, Number(figItem.widthPct))) : 100;
             const parsedFig = parseDataUrlImage(croppedData);
             if (parsedFig) {
-              const targetMaxW = Math.round(540 * (widthPct / 100));
+              const targetMaxW = Math.min(600, Math.round(540 * (widthPct / 100)));
               const targetMaxH = Math.round(420 * (widthPct / 100));
               qParaConfigs.push({
                 alignment: AlignmentType.CENTER,

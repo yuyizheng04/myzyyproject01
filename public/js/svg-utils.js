@@ -498,7 +498,9 @@
       bank: `<rect x="2.5" y="2.5" width="11" height="11" rx="2" stroke="${color}" stroke-width="1.5" fill="none"/><path d="M5.5 6h5M5.5 8.5h5M5.5 11h3" stroke="${color}" stroke-width="1.5" stroke-linecap="round"/>`,
       export: `<path d="M8 3v7M5.5 7.5L8 10l2.5-2.5M3 12.5h10" stroke="${color}" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" fill="none"/>`,
       settings: `<circle cx="8" cy="8" r="2.3" stroke="${color}" stroke-width="1.5" fill="none"/><path d="M8 2v1.6M8 12.4V14M2 8h1.6M12.4 8H14M3.8 3.8l1.1 1.1M11.1 11.1l1.1 1.1M12.2 3.8l-1.1 1.1M4.9 11.1l-1.1 1.1" stroke="${color}" stroke-width="1.5" stroke-linecap="round"/>`,
-      sparkles: `<path d="M8 2l1.4 3.6L13 7l-3.6 1.4L8 12l-1.4-3.6L3 7l3.6-1.4L8 2z" stroke="${color}" stroke-width="1.4" fill="none" stroke-linejoin="round"/>`
+      sparkles: `<path d="M8 2l1.4 3.6L13 7l-3.6 1.4L8 12l-1.4-3.6L3 7l3.6-1.4L8 2z" stroke="${color}" stroke-width="1.4" fill="none" stroke-linejoin="round"/>`,
+      link: `<path d="M6.8 9.2l2.4-2.4M5.4 6.4L4 7.8a2.5 2.5 0 0 0 3.5 3.5l1.4-1.4M10.6 9.6L12 8.2a2.5 2.5 0 0 0-3.5-3.5L7.1 6.1" stroke="${color}" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" fill="none"/>`,
+      folder: `<path d="M2.2 4.5a1.3 1.3 0 0 1 1.3-1.3h2.8l1.4 1.5h4.8a1.3 1.3 0 0 1 1.3 1.3v5.7a1.3 1.3 0 0 1-1.3 1.3h-9a1.3 1.3 0 0 1-1.3-1.3V4.5z" stroke="${color}" stroke-width="1.4" stroke-linejoin="round" fill="none"/>`
     };
     return `<svg width="15" height="15" viewBox="0 0 16 16" style="vertical-align:-2px;flex-shrink:0;">${paths[name] || ''}</svg>`;
   }

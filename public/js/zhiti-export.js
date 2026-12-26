@@ -106,7 +106,7 @@
     const raw = String(paramStr || '');
     const wm = raw.match(/\|width=(\d+)/);
     if (wm) {
-      widthPct = Math.max(25, Math.min(100, Number(wm[1])));
+      widthPct = Math.max(25, Math.min(150, Number(wm[1])));
       hasWidth = true;
     }
     const dm = raw.match(/\|darken=(\d+)/);
@@ -124,7 +124,7 @@
   function formatFigureTag(alt, coordsStr, opts = {}) {
     const parts = [`bbox:${String(coordsStr || '').trim()}`];
     if (opts.widthPct !== undefined && opts.widthPct !== null && (opts.hasWidth || Number(opts.widthPct) !== 100)) {
-      const pct = Math.max(25, Math.min(100, Math.round(Number(opts.widthPct))));
+      const pct = Math.max(25, Math.min(150, Math.round(Number(opts.widthPct))));
       parts.push(`width=${pct}`);
     }
     const dk = Math.max(0, Math.min(2, Math.round(Number(opts.darken) || 0)));
@@ -485,11 +485,13 @@
         const sizeControls = opts.questionId
           ? `<div class="zt-fig-size-ctl">
               <span>显示大小</span>
-              <input type="range" class="zt-fig-size-slider" min="25" max="100" step="5" value="${pct}" data-size-qid="${opts.questionId}" data-size-idx="${idxStr}" />
+              <input type="range" class="zt-fig-size-slider" min="25" max="150" step="5" value="${pct}" data-size-qid="${opts.questionId}" data-size-idx="${idxStr}" />
               <strong class="zt-fig-size-val">${pct}%</strong>
               <button type="button" class="btn zt-fig-size-preset" data-size-qid="${opts.questionId}" data-size-idx="${idxStr}" data-size-val="50">50%</button>
               <button type="button" class="btn zt-fig-size-preset" data-size-qid="${opts.questionId}" data-size-idx="${idxStr}" data-size-val="75">75%</button>
               <button type="button" class="btn zt-fig-size-preset" data-size-qid="${opts.questionId}" data-size-idx="${idxStr}" data-size-val="100">100%</button>
+              <button type="button" class="btn zt-fig-size-preset" data-size-qid="${opts.questionId}" data-size-idx="${idxStr}" data-size-val="125">125%</button>
+              <button type="button" class="btn zt-fig-size-preset" data-size-qid="${opts.questionId}" data-size-idx="${idxStr}" data-size-val="150">150%</button>
             </div>
             <div class="zt-fig-darken-ctl" title="针对线条偏淡的电路图/扫描图加深增强，同步作用于预览与 Word/PDF/PPT 导出">
               <span>加深</span>
@@ -1216,7 +1218,7 @@
     const datedOpts = {
       ...options,
       title: options.title && options.title.trim() ? withDateSuffix(options.title, ' ') : '',
-      fileName: withDateSuffix(options.fileName || options.title || '试卷', '_')
+      fileName: withDateSuffix((options.title && options.title.trim()) || (options.fileName && options.fileName.trim()) || '试卷', '_')
     };
 
     const resp = await fetch('/api/zhiti/export/docx', {
@@ -1344,16 +1346,16 @@
       // 用临时测量上下文计算文本换行
       const measureCtx = document.createElement('canvas').getContext('2d');
 
-      // 1. 题头编号与标签
+      // 1. 题头编号与标签（附题库编号 #id，便于印刷后溯源校对）
       const numPrefix = options.showNumber ? `${idx + 1}. ` : '';
-      ops.push({ type: 'text', x: 0, y: curY, text: `${numPrefix}[${q.subject} · ${q.question_type}]`, font: `700 ${Math.round(ptToPx(10.5))}px ${headingFont}`, color: '#0f172a' });
+      ops.push({ type: 'text', x: 0, y: curY, text: `${numPrefix}[${q.subject} · ${q.question_type}]  #${q.id}`, font: `700 ${Math.round(ptToPx(10.5))}px ${headingFont}`, color: '#0f172a' });
       curY += Math.round(ptToPx(15.5));
 
-      const pushImageOp = async (dataUrl, maxWidthRatio, maxHeightCap) => {
+      const pushImageOp = async (dataUrl, maxWidthRatio, maxHeightCap, maxScale = 0.95) => {
         try {
           const img = await loadImg(dataUrl);
-          const targetW = contentW * maxWidthRatio;
-          const scale = Math.min(0.95, targetW / img.naturalWidth, maxHeightCap / img.naturalHeight);
+          const targetW = contentW * Math.min(1.0, maxWidthRatio);
+          const scale = Math.min(maxScale, targetW / img.naturalWidth, maxHeightCap / img.naturalHeight);
           const fw = Math.round(img.naturalWidth * scale);
           const fh = Math.round(img.naturalHeight * scale);
           const xPos = Math.round((contentW - fw) / 2);
@@ -1369,10 +1371,23 @@
 
       let embeddedInlineFig = false;
 
+      // 去除原试卷自带的题首编号（如 "7. "、"14."、"25．"），避免与组卷自动编号重复；成对并列小题（如 1. 与 2.）保留
+      const stripLeadingQuestionNumber = (src) => {
+        const s = String(src || '').replace(/\r\n/g, '\n').trim();
+        if (!s) return s;
+        const leadNumMatch = s.match(/^(\d{1,2})\s*[.．、]\s*/);
+        if (leadNumMatch) {
+          const firstNum = Number(leadNumMatch[1]);
+          const nextNumRe = new RegExp(`(?:^|\\n)[ \\t]*${firstNum + 1}\\s*[.．、]\\s*\\S`);
+          if (nextNumRe.test(s.slice(leadNumMatch[0].length))) return s;
+          return s.slice(leadNumMatch[0].length);
+        }
+        return s.replace(/^第\s*\d{1,2}\s*题[：:.．、\s]*/, '');
+      };
+
       // 2. 题干文字 + 代码块 + 内嵌配图
       if (q.text && q.text.trim()) {
-        const compactText = q.text.trim()
-          .replace(/\r\n/g, '\n')
+        const compactText = stripLeadingQuestionNumber(q.text)
           .replace(/\n[ \t]*\n+(?=[ \t]*(?:[（(]?[B-D][)）]|[B-D][.、．]))/g, '\n')
           .replace(/([^\n])\n(?=[ \t]*(?:[（(]?A[)）]|A[.、．]))/g, '$1\n\n');
         const rawLines = compactText.split('\n');
@@ -1389,9 +1404,10 @@
             const cropped = await cropFigureFromImage(q.image, [Number(figMatch[2]), Number(figMatch[3]), Number(figMatch[4]), Number(figMatch[5])], { darken: fopts.darken, erase: fopts.erase });
             const widthPct = fopts.widthPct;
             const userScale = Math.max(0.5, Math.min(1.0, Number(options.scale) || 0.92));
-            const ratio = 0.78 * userScale * (widthPct / 100);
+            const ratio = Math.min(1.0, 0.78 * userScale * (widthPct / 100));
             const hCap = Math.round(780 * userScale * (widthPct / 100));
-            if (cropped && await pushImageOp(cropped, ratio, Math.max(240, hCap))) {
+            const maxImgScale = Math.max(0.95, 0.95 * (widthPct / 100));
+            if (cropped && await pushImageOp(cropped, ratio, Math.max(240, hCap), maxImgScale)) {
               embeddedInlineFig = true;
             }
             continue;
@@ -1482,7 +1498,7 @@
                 w: boxW,
                 h: boxH,
                 label: (boxMatch[2] || '').trim(),
-                font: `700 ${codePx}px ${codeFont}`
+                font: `700 ${Math.round(bodyPx * 1.05)}px ${paperFont}`
               });
               curY += boxH + Math.round(ptToPx(6));
             } else {
@@ -1502,9 +1518,12 @@
                     curX += Math.round(measureCtx.measureText(before).width);
                   }
                   const lbl = (m[1] || m[2] || '').trim();
+                  const blankLabelFont = `700 ${Math.round(bodyPx * 1.08)}px ${paperFont}`;
+                  measureCtx.font = blankLabelFont;
                   const lblW = measureCtx.measureText(lbl).width;
+                  measureCtx.font = codeFnt;
                   const blankW = Math.round(Math.max(ptToPx(64), lblW + ptToPx(34)));
-                  ops.push({ type: 'underlineBlank', x: curX, y: curY, w: blankW, h: codePx, label: lbl, font: codeFnt, strokeWidth: 0.6 });
+                  ops.push({ type: 'underlineBlank', x: curX, y: curY, w: blankW, h: codePx, label: lbl, font: blankLabelFont, strokeWidth: 0.9 });
                   curX += blankW;
                   lastPos = m.index + m[0].length;
                 }
@@ -1619,17 +1638,18 @@
           qctx.font = op.font;
           const prevAlign = qctx.textAlign;
           qctx.textAlign = 'center';
+          const lblY = op.y - Math.round(op.h * 0.08);
           if (op.strokeWidth > 0) {
             qctx.strokeStyle = '#000000';
             qctx.lineWidth = op.strokeWidth;
             qctx.lineJoin = 'round';
-            qctx.strokeText(op.label, op.x + op.w / 2, op.y);
+            qctx.strokeText(op.label, op.x + op.w / 2, lblY);
           }
-          qctx.fillText(op.label, op.x + op.w / 2, op.y);
+          qctx.fillText(op.label, op.x + op.w / 2, lblY);
           qctx.textAlign = prevAlign;
           qctx.strokeStyle = '#000000';
           qctx.lineWidth = 3;
-          const lineY = op.y + Math.round(op.h * 1.15);
+          const lineY = op.y + Math.round(op.h * 1.18);
           qctx.beginPath();
           qctx.moveTo(op.x + 2, lineY);
           qctx.lineTo(op.x + op.w - 2, lineY);
@@ -1730,7 +1750,7 @@
     const pptx = new global.PptxGenJS();
     pptx.layout = 'LAYOUT_16x9';
     const displayTitle = options.title && options.title.trim() ? withDateSuffix(options.title, ' ') : '浙江高中技术试卷 ' + getDateStamp6();
-    const exportFileBase = withDateSuffix(options.fileName || options.title || '试卷', '_');
+    const exportFileBase = withDateSuffix((options.title && options.title.trim()) || (options.fileName && options.fileName.trim()) || '试卷', '_');
     pptx.title = displayTitle;
 
     // 封面页
@@ -1755,8 +1775,8 @@
       slide.background = { color: 'FFFFFF' };
 
       const header = options.showNumber
-        ? `第 ${i + 1} 题  |  ${q.subject} · ${q.question_type}`
-        : `${q.subject} · ${q.question_type}`;
+        ? `第 ${i + 1} 题  |  ${q.subject} · ${q.question_type}  #${q.id}`
+        : `${q.subject} · ${q.question_type}  #${q.id}`;
       slide.addText(header, {
         x: 0.5, y: 0.3, w: 12.3, h: 0.45,
         fontSize: 16, bold: true, color: 'C0562E', fontFace: 'Microsoft YaHei'
@@ -1815,12 +1835,12 @@
     if (!global.JSZip) throw new Error('JSZip 未加载');
     const zip = new global.JSZip();
     const displayTitle = withDateSuffix(options.title || '智能题库导出素材包', ' ');
-    const exportFileBase = withDateSuffix(options.fileName || options.title || '试卷', '_');
+    const exportFileBase = withDateSuffix((options.title && options.title.trim()) || (options.fileName && options.fileName.trim()) || '试卷', '_');
     const lines = [`# ${displayTitle}`, options.subtitle || '', ''];
 
     questions.forEach((q, idx) => {
       const no = String(idx + 1).padStart(2, '0');
-      lines.push(`=== 第 ${idx + 1} 题 [${q.subject} / ${q.question_type} / 难度 ${q.difficulty}] ===`);
+      lines.push(`=== 第 ${idx + 1} 题 [${q.subject} / ${q.question_type} / #${q.id}] ===`);
       if (q.text) lines.push(q.text);
       if (options.showAnswer && q.answer) lines.push(`【参考答案】${q.answer}`);
       if (options.showAnswer && q.analysis) lines.push(`【题目理解】${q.analysis}`);

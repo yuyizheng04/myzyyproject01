@@ -252,13 +252,19 @@ function importBankSnapshot(opts = {}) {
     return { imported: false, reason: 'up_to_date', contentHash: snapshotHash };
   }
 
-  // 保留本机已有原卷的 file_path 关联，避免跨端拉取后丢失本机已上传 PDF 的绑定
+  // 保留本机已有原卷的 file_path 关联，避免跨端拉取后丢失本机已上传 PDF 的绑定（支持 id 及归一化标题兜底）
+  const normalizeTitleKey = (s) => String(s || '').toLowerCase().replace(/[\s_\-—·()（）【】[\]]+/g, '');
   const localPaperFileMap = new Map();
-  for (const row of db.prepare('SELECT id, file_path FROM zt_papers').all()) {
+  const localPaperTitleMap = new Map();
+  for (const row of db.prepare('SELECT id, title, file_path FROM zt_papers').all()) {
     if (row.file_path) {
       const full = path.join(PAPERS_DIR, path.basename(row.file_path));
       if (fs.existsSync(full)) {
         localPaperFileMap.set(row.id, row.file_path);
+        const tk = normalizeTitleKey(row.title);
+        if (tk && !localPaperTitleMap.has(tk)) {
+          localPaperTitleMap.set(tk, row.file_path);
+        }
       }
     }
   }
@@ -290,7 +296,7 @@ function importBankSnapshot(opts = {}) {
         Math.max(1, Number(p.page_count) || 1),
         p.source_name || '',
         p.source_type || 'pdf',
-        localPaperFileMap.get(p.id) || '',
+        localPaperFileMap.get(p.id) || localPaperTitleMap.get(normalizeTitleKey(p.title)) || '',
         p.created_at || new Date().toISOString()
       );
     }
