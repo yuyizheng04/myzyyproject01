@@ -473,6 +473,9 @@
 
     // 6. 还原内嵌图示插槽（由 hydrateInlineFigures 从原图实时裁剪填充，支持自由调节显示宽度百分比）
     const qidAttr = opts.questionId ? ` data-fig-qid="${opts.questionId}"` : '';
+    const showFigureControls = opts.showFigureControls !== undefined
+      ? Boolean(opts.showFigureControls)
+      : Boolean(opts.questionId);
     html = html.replace(/\n?@@FIG_BLOCK_(\d+)@@\n?/g, (_, idxStr) => {
       const fig = figureBlocks[Number(idxStr)];
       if (!fig) return '';
@@ -482,8 +485,8 @@
         const darken = fig.darken || 0;
         const eraseStr = fig.erase || '';
         const eraseCount = eraseStr ? parseEraseOps(eraseStr).length : 0;
-        const sizeControls = opts.questionId
-          ? `<div class="zt-fig-size-ctl">
+        const actionsHtml = showFigureControls
+          ? `<div class="zt-fig-actions"><span class="zt-fig-cap">${escapeHtml(fig.alt)}</span><div class="zt-fig-size-ctl">
               <span>显示大小</span>
               <input type="range" class="zt-fig-size-slider" min="25" max="150" step="5" value="${pct}" data-size-qid="${opts.questionId}" data-size-idx="${idxStr}" />
               <strong class="zt-fig-size-val">${pct}%</strong>
@@ -502,11 +505,11 @@
             <button type="button" class="btn zt-fig-edit-btn ${eraseCount > 0 ? 'has-erase' : ''}" data-edit-fig-qid="${opts.questionId}" data-edit-fig-idx="${idxStr}" title="使用框选橡皮或画笔擦除图片中多余截取的文字、线条或边角">🧹 擦除编辑${eraseCount > 0 ? ` (${eraseCount})` : ''}</button>
             <button type="button" class="btn zt-fig-pick-btn" data-pick-fig-qid="${opts.questionId}" data-pick-fig-idx="${idxStr}">✂ 调整裁剪框</button>
             <button type="button" class="btn btn-danger-soft zt-fig-del-btn" data-del-fig-qid="${opts.questionId}" data-del-fig-idx="${idxStr}">删除</button>
-            <button type="button" class="btn zt-fig-from-paper-btn" data-paper-fig-qid="${opts.questionId}" data-paper-fig-idx="${idxStr}" title="从原试卷页面框选截取缺失的配图并插入本题">📄 从原卷补图</button>`
+            <button type="button" class="btn zt-fig-from-paper-btn" data-paper-fig-qid="${opts.questionId}" data-paper-fig-idx="${idxStr}" title="从原试卷页面框选截取缺失的配图并插入本题">📄 从原卷补图</button></div>`
           : '';
-        return `<div class="zt-fig-box"${qidAttr} data-fig-idx="${idxStr}" data-bbox="${bboxStr}" data-darken="${darken}" data-erase="${escapeHtml(eraseStr)}"><img class="zt-fig-img" style="width:${pct}%;" alt="${escapeHtml(fig.alt)}" /><div class="zt-fig-actions"><span class="zt-fig-cap">${escapeHtml(fig.alt)}</span>${sizeControls}</div></div>`;
+        return `<div class="zt-fig-box"${qidAttr} data-fig-idx="${idxStr}" data-bbox="${bboxStr}" data-darken="${darken}" data-erase="${escapeHtml(eraseStr)}"><img class="zt-fig-img" style="width:${pct}%;" alt="${escapeHtml(fig.alt)}" />${actionsHtml}</div>`;
       }
-      return `<div class="zt-fig-placeholder"${qidAttr} data-fig-idx="${idxStr}"><span>🖼 [${escapeHtml(fig.alt)}] 未指定裁剪区域</span>${opts.questionId ? `<div style="display:flex;gap:6px;flex-wrap:wrap;"><button type="button" class="btn btn-zt zt-fig-pick-btn" data-pick-fig-qid="${opts.questionId}" data-pick-fig-idx="${idxStr}">✂ 从原图框选插图</button><button type="button" class="btn zt-fig-from-paper-btn" data-paper-fig-qid="${opts.questionId}" data-paper-fig-idx="${idxStr}">📄 从原卷补图</button><button type="button" class="btn btn-danger-soft zt-fig-del-btn" data-del-fig-qid="${opts.questionId}" data-del-fig-idx="${idxStr}">删除</button></div>` : ''}</div>`;
+      return `<div class="zt-fig-placeholder"${qidAttr} data-fig-idx="${idxStr}"><span>🖼 [${escapeHtml(fig.alt)}] 未指定裁剪区域${showFigureControls ? '' : '（请在详情页编辑）'}</span>${showFigureControls ? `<div style="display:flex;gap:6px;flex-wrap:wrap;"><button type="button" class="btn btn-zt zt-fig-pick-btn" data-pick-fig-qid="${opts.questionId}" data-pick-fig-idx="${idxStr}">✂ 从原图框选插图</button><button type="button" class="btn zt-fig-from-paper-btn" data-paper-fig-qid="${opts.questionId}" data-paper-fig-idx="${idxStr}">📄 从原卷补图</button><button type="button" class="btn btn-danger-soft zt-fig-del-btn" data-del-fig-qid="${opts.questionId}" data-del-fig-idx="${idxStr}">删除</button></div>` : ''}</div>`;
     });
 
     return html;
@@ -625,23 +628,40 @@
     return c.toDataURL('image/png');
   }
 
-  /** 批量将容器内带 data-bbox 的图示槽位裁剪并渲染为真实图片 */
+  const inlineFigureCache = new Map();
+
+  /** 批量将容器内带 data-bbox 的图示槽位并发裁剪并渲染为真实图片（带内存缓存） */
   async function hydrateInlineFigures(container, getImageByQid) {
     if (!container) return;
-    const boxes = container.querySelectorAll('.zt-fig-box[data-bbox]');
-    for (const box of boxes) {
+    const boxes = Array.from(container.querySelectorAll('.zt-fig-box[data-bbox]'));
+    await Promise.all(boxes.map(async (box) => {
       const qid = Number(box.dataset.figQid);
       const src = typeof getImageByQid === 'function' ? getImageByQid(qid) : getImageByQid;
-      const bbox = (box.dataset.bbox || '').split(',').map(Number);
+      const bboxRaw = box.dataset.bbox || '';
+      const bbox = bboxRaw.split(',').map(Number);
       const darken = Number(box.dataset.darken) || 0;
       const erase = box.dataset.erase || '';
       const imgEl = box.querySelector('img.zt-fig-img');
-      if (!src || !imgEl || bbox.length !== 4) continue;
+      if (!src || !imgEl || bbox.length !== 4) return;
+      const srcKey = src.length > 160 ? `d:${src.length}:${src.slice(-24)}` : src;
+      const cacheKey = `${qid}|${srcKey}|${bboxRaw}|${darken}|${erase}`;
+      const cached = inlineFigureCache.get(cacheKey);
+      if (cached) {
+        imgEl.src = cached;
+        return;
+      }
       try {
         const cropped = await cropFigureFromImage(src, bbox, { darken, erase });
-        if (cropped) imgEl.src = cropped;
+        if (cropped) {
+          if (inlineFigureCache.size >= 240) {
+            const firstKey = inlineFigureCache.keys().next().value;
+            inlineFigureCache.delete(firstKey);
+          }
+          inlineFigureCache.set(cacheKey, cropped);
+          imgEl.src = cropped;
+        }
       } catch (_) {}
-    }
+    }));
   }
 
   function sanitizeName(name) {
@@ -672,7 +692,8 @@
     delta: 'δ', Delta: 'Δ', theta: 'θ', Theta: 'Θ', lambda: 'λ',
     pi: 'π', eta: 'η', rho: 'ρ', sigma: 'σ', Sigma: 'Σ', epsilon: 'ε', varepsilon: 'ε',
     times: '×', cdot: '·', div: '÷', pm: '±', mp: '∓',
-    leq: '≤', le: '≤', geq: '≥', ge: '≥', neq: '≠', ne: '≠',
+    leq: '≤', le: '≤', leqslant: '≤', geq: '≥', ge: '≥', geqslant: '≥', neq: '≠', ne: '≠',
+    gg: '≫', ll: '≪',
     approx: '≈', equiv: '≡', sim: '~', propto: '∝', infty: '∞',
     leftarrow: '←', gets: '←', rightarrow: '→', to: '→', leftrightarrow: '↔',
     Leftarrow: '⇐', Rightarrow: '⇒', Leftrightarrow: '⇔',
@@ -680,6 +701,10 @@
     cdots: '…', dots: '…', ldots: '…',
     lfloor: '⌊', rfloor: '⌋', lceil: '⌈', rceil: '⌉',
     in: '∈', notin: '∉', subset: '⊂', subseteq: '⊆', cup: '∪', cap: '∩',
+    oplus: '⊕', otimes: '⊗', odot: '⊙', land: '∧', lor: '∨', lnot: '¬', neg: '¬',
+    blacktriangle: '▲', triangle: '△', bigtriangleup: '△', blacktriangledown: '▼', triangledown: '▽',
+    blacksquare: '■', square: '□', bullet: '•', star: '★', bigstar: '★', diamond: '◇', blacklozenge: '◆',
+    quad: '\u3000', qquad: '\u3000\u3000', enspace: '\u2002', thinspace: ' ', space: ' ',
     circ: '°', degree: '°', angle: '∠', perp: '⊥', parallel: '∥',
     bmod: ' mod ', mod: ' mod ',
     log: 'log', ln: 'ln', sin: 'sin', cos: 'cos', tan: 'tan', max: 'max', min: 'min',
@@ -840,6 +865,15 @@
             if (wrapDen) pushStyledSegment(out, '(', { ...style, italic: false });
             denSegs.forEach(sg => pushStyledSegment(out, sg.text, sg));
             if (wrapDen) pushStyledSegment(out, ')', { ...style, italic: false });
+            continue;
+          }
+          if (cmd === 'binom' || cmd === 'dbinom' || cmd === 'tbinom') {
+            const top = readLatexAtom(s, i);
+            const bot = readLatexAtom(s, top.nextPos);
+            i = bot.nextPos;
+            pushStyledSegment(out, 'C', { ...style, italic: false });
+            parseLatexToSegments(top.content, { ...style, sub: true, sup: false }, out);
+            parseLatexToSegments(bot.content, { ...style, sup: true, sub: false }, out);
             continue;
           }
           if (cmd === 'sqrt') {

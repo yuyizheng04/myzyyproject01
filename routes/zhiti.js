@@ -18,19 +18,88 @@ const {
   TableCell,
   WidthType
 } = require('docx');
-const { db, DB_PATH, PAPERS_DIR } = require('../db/database');
+const { db, DB_PATH, getPapersDir, ensurePapersDir, resolvePaperFilePath } = require('../db/database');
 const { seedZhiti, DEFAULT_AI_SETTINGS } = require('../db/zhiti-seed');
 const {
+  DEFAULT_PAPERS_DIR,
+  setConfiguredSyncDir,
+  getStoragePathsSnapshot
+} = require('../db/storage-paths');
+const {
+  migratePapersToDir,
   safeExportBankSnapshot,
+  exportBankSnapshot,
   importBankSnapshot,
+  syncBankIfUpdated,
   getBankSyncStatus
 } = require('../db/bank-sync');
 
 const router = express.Router();
 
-// Multer storage for uploaded PDF / DOCX / Image papers
+// 轻量题库列表内存缓存（避免每次点击智能题库都扫描 SQLite 中上百 MB 的原图溢出页）
+let liteQuestionsCache = null;
+let liteQuestionsDataVersion = -1;
+
+function invalidateLiteQuestionsCache() {
+  liteQuestionsCache = null;
+  liteQuestionsDataVersion = -1;
+}
+
+function getLiteQuestionsCache() {
+  const curVer = Number(db.pragma('data_version', { simple: true })) || 0;
+  if (liteQuestionsCache && liteQuestionsDataVersion === curVer) {
+    return liteQuestionsCache;
+  }
+  const rows = db.prepare(`
+    SELECT
+      q.id, q.paper_id, q.subject,
+      '' AS image,
+      CASE WHEN LENGTH(COALESCE(q.image, '')) > 0 THEN 1 ELSE 0 END AS has_image,
+      CASE WHEN LENGTH(COALESCE(q.image, '')) > 0 THEN CAST(LENGTH(q.image) AS TEXT) || '-' || SUBSTR(q.image, -16) ELSE '' END AS image_sig,
+      q.regions, q.text, q.answer,
+      '' AS answer_image,
+      CASE WHEN LENGTH(COALESCE(q.answer_image, '')) > 0 THEN 1 ELSE 0 END AS has_answer_image,
+      CASE WHEN LENGTH(COALESCE(q.answer_image, '')) > 0 THEN CAST(LENGTH(q.answer_image) AS TEXT) || '-' || SUBSTR(q.answer_image, -16) ELSE '' END AS answer_image_sig,
+      q.answer_blocks, q.difficulty, q.question_type, q.knowledge,
+      q.analysis, q.analysis_done, q.analyzed_at, q.content_blocks, q.sort_order, q.created_at,
+      p.title AS paper_title, p.year AS paper_year, p.grade AS paper_grade
+    FROM zt_questions q
+    LEFT JOIN zt_papers p ON q.paper_id = p.id
+    ORDER BY q.id DESC
+  `).all().map(formatQuestionRow);
+  liteQuestionsCache = rows;
+  liteQuestionsDataVersion = curVer;
+  return rows;
+}
+
+// 任何写操作完成后自动失效轻量缓存（只读批量取图接口除外）；读核心列表前自动检测同步空间热更新
+router.use((req, res, next) => {
+  if (req.method === 'GET' && (req.path === '/questions' || req.path === '/papers' || req.path === '/sets' || req.path === '/settings')) {
+    if (syncBankIfUpdated()) {
+      invalidateLiteQuestionsCache();
+    }
+  }
+  if (req.method !== 'GET' && req.method !== 'HEAD' && req.method !== 'OPTIONS' && req.path !== '/questions/images') {
+    const onDone = () => invalidateLiteQuestionsCache();
+    res.on('finish', onDone);
+  }
+  next();
+});
+
+// 启动后异步预热轻量缓存，确保首次打开智能题库即毫秒级响应
+setImmediate(() => {
+  try { getLiteQuestionsCache(); } catch (_) {}
+});
+
+// Multer storage for uploaded PDF / DOCX / Image papers（动态指向当前同步空间的 papers/ 目录）
 const storage = multer.diskStorage({
-  destination: (req, file, cb) => cb(null, PAPERS_DIR),
+  destination: (req, file, cb) => {
+    try {
+      cb(null, ensurePapersDir());
+    } catch (err) {
+      cb(err);
+    }
+  },
   filename: (req, file, cb) => {
     const ext = path.extname(file.originalname || '').toLowerCase() || '.pdf';
     const safeName = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}${ext}`;
@@ -107,10 +176,32 @@ function compactRecognizedMarkdown(text) {
   return src.replace(/@@KEEP_CODE_(\d+)@@/g, (_, i) => blocks[Number(i)] || '');
 }
 
+function computeImageSig(dataUrl) {
+  const s = String(dataUrl || '');
+  if (!s) return '';
+  return `${s.length}-${s.slice(-16).replace(/[^a-zA-Z0-9]/g, '')}`;
+}
+
+function sendDataUrlAsImage(res, dataUrl, hasVersion) {
+  const m = String(dataUrl || '').match(/^data:(image\/(?:png|jpeg|jpg|webp|gif));base64,(.+)$/i);
+  if (!m) return res.status(404).end();
+  const mime = m[1].toLowerCase() === 'image/jpg' ? 'image/jpeg' : m[1].toLowerCase();
+  const buf = Buffer.from(m[2], 'base64');
+  res.setHeader('Content-Type', mime);
+  res.setHeader('Cache-Control', hasVersion ? 'public, max-age=86400' : 'private, max-age=60');
+  return res.send(buf);
+}
+
 function formatQuestionRow(row) {
   if (!row) return null;
+  const imgStr = row.image || '';
+  const ansImgStr = row.answer_image || '';
   return {
     ...row,
+    has_image: row.has_image !== undefined ? Boolean(row.has_image) : Boolean(imgStr),
+    has_answer_image: row.has_answer_image !== undefined ? Boolean(row.has_answer_image) : Boolean(ansImgStr),
+    image_sig: row.image_sig !== undefined ? String(row.image_sig || '') : computeImageSig(imgStr),
+    answer_image_sig: row.answer_image_sig !== undefined ? String(row.answer_image_sig || '') : computeImageSig(ansImgStr),
     analysis_done: Boolean(row.analysis_done),
     analyzed_at: row.analyzed_at || '',
     regions: safeParse(row.regions, []),
@@ -348,7 +439,7 @@ function inferQuestionTypeFromText(text, currentType = '单选题') {
 // ==================== 1. 试卷导入与管理 ====================
 function decoratePaperRow(p) {
   if (!p) return p;
-  const hasFile = Boolean(p.file_path && fs.existsSync(path.join(PAPERS_DIR, path.basename(p.file_path))));
+  const hasFile = Boolean(p.file_path && resolvePaperFilePath(p.file_path));
   return {
     ...p,
     file_path: hasFile ? p.file_path : '',
@@ -403,9 +494,11 @@ router.post('/papers', upload.single('file'), (req, res) => {
 // 为已有试卷记录匹配/重新绑定本地原始试卷文件（不新建重复试卷，完整保留已切题关联）
 router.post('/papers/:id/attach', upload.single('file'), (req, res) => {
   const cleanupUploaded = () => {
-    if (req.file && req.file.filename) {
-      const fp = path.join(PAPERS_DIR, path.basename(req.file.filename));
-      if (fs.existsSync(fp)) {
+    if (req.file && req.file.path && fs.existsSync(req.file.path)) {
+      try { fs.unlinkSync(req.file.path); } catch (_) {}
+    } else if (req.file && req.file.filename) {
+      const fp = resolvePaperFilePath(req.file.filename);
+      if (fp) {
         try { fs.unlinkSync(fp); } catch (_) {}
       }
     }
@@ -449,8 +542,8 @@ router.post('/papers/:id/attach', upload.single('file'), (req, res) => {
     if (oldFilePath && oldFilePath !== newFilePath) {
       const refCount = db.prepare('SELECT COUNT(*) AS c FROM zt_papers WHERE file_path = ?').get(oldFilePath).c;
       if (refCount === 0) {
-        const oldFull = path.join(PAPERS_DIR, path.basename(oldFilePath));
-        if (fs.existsSync(oldFull)) {
+        const oldFull = resolvePaperFilePath(oldFilePath);
+        if (oldFull) {
           try { fs.unlinkSync(oldFull); } catch (_) {}
         }
       }
@@ -473,8 +566,8 @@ router.get('/papers/:id/file', (req, res) => {
   if (!paper || !paper.file_path) {
     return res.status(404).json({ error: '未找到该试卷的本地原始文件' });
   }
-  const fullPath = path.join(PAPERS_DIR, path.basename(paper.file_path));
-  if (!fs.existsSync(fullPath)) {
+  const fullPath = resolvePaperFilePath(paper.file_path);
+  if (!fullPath) {
     return res.status(404).json({ error: '原始试卷文件不存在或已被移除' });
   }
   res.sendFile(fullPath);
@@ -516,9 +609,9 @@ router.delete('/papers/:id', (req, res) => {
   }
   db.prepare('DELETE FROM zt_papers WHERE id = ?').run(id);
   if (paper.file_path) {
-    const fullPath = path.join(PAPERS_DIR, path.basename(paper.file_path));
-    if (fs.existsSync(fullPath)) {
-      try { fs.unlinkSync(fullPath); } catch (_) {}
+    const curFull = path.join(getPapersDir(), path.basename(paper.file_path));
+    if (fs.existsSync(curFull)) {
+      try { fs.unlinkSync(curFull); } catch (_) {}
     }
   }
   safeExportBankSnapshot();
@@ -528,6 +621,51 @@ router.delete('/papers/:id', (req, res) => {
 // ==================== 2. 智能题库 CRUD 与多维筛选 ====================
 router.get('/questions', (req, res) => {
   const { q, subject, year, grade, question_type, difficulty, paper_id, knowledge, unrecognized } = req.query;
+
+  if (req.query.lite === '1') {
+    let rows = getLiteQuestionsCache();
+    if (subject && subject !== '全部') {
+      rows = rows.filter(r => r.subject === subject);
+    }
+    if (question_type && question_type !== '全部') {
+      rows = rows.filter(r => r.question_type === question_type);
+    }
+    if (difficulty && difficulty !== '全部') {
+      const d = Number(difficulty);
+      rows = rows.filter(r => Number(r.difficulty) === d);
+    }
+    if (paper_id && paper_id !== '全部') {
+      const pid = Number(paper_id);
+      rows = rows.filter(r => Number(r.paper_id) === pid);
+    }
+    if (year && year !== '全部') {
+      const y = Number(year);
+      rows = rows.filter(r => Number(r.paper_year) === y);
+    }
+    if (grade && grade !== '全部') {
+      rows = rows.filter(r => r.paper_grade === grade);
+    }
+    if (unrecognized === '1') {
+      rows = rows.filter(r => !String(r.text || '').trim() && r.has_image);
+    }
+    if (req.query.unanalyzed === '1') {
+      rows = rows.filter(r => !r.analysis_done || !String(r.analysis || '').trim());
+    }
+    if (knowledge && knowledge !== '全部') {
+      rows = rows.filter(r => Array.isArray(r.knowledge) && r.knowledge.includes(knowledge));
+    }
+    if (q && q.trim()) {
+      const kw = q.trim().toLowerCase();
+      rows = rows.filter(r =>
+        String(r.text || '').toLowerCase().includes(kw) ||
+        String(r.answer || '').toLowerCase().includes(kw) ||
+        String(r.analysis || '').toLowerCase().includes(kw) ||
+        (Array.isArray(r.knowledge) && r.knowledge.some(k => String(k || '').toLowerCase().includes(kw))) ||
+        String(r.paper_title || '').toLowerCase().includes(kw)
+      );
+    }
+    return res.json({ questions: rows });
+  }
 
   const where = [];
   const params = [];
@@ -581,6 +719,46 @@ router.get('/questions', (req, res) => {
   `;
   const rows = db.prepare(sql).all(...params).map(formatQuestionRow);
   res.json({ questions: rows });
+});
+
+router.post('/questions/images', (req, res) => {
+  const rawIds = Array.isArray(req.body && req.body.ids) ? req.body.ids : [];
+  const ids = [...new Set(rawIds.map(Number).filter(n => Number.isInteger(n) && n > 0))];
+  if (!ids.length) return res.json({ images: {} });
+  const placeholders = ids.map(() => '?').join(',');
+  const rows = db.prepare(`SELECT id, image, answer_image FROM zt_questions WHERE id IN (${placeholders})`).all(...ids);
+  const images = {};
+  for (const r of rows) {
+    images[r.id] = {
+      image: r.image || '',
+      answer_image: r.answer_image || ''
+    };
+  }
+  res.json({ images });
+});
+
+router.get('/questions/:id', (req, res) => {
+  const id = Number(req.params.id);
+  const row = db.prepare(`
+    SELECT q.*, p.title AS paper_title, p.year AS paper_year, p.grade AS paper_grade
+    FROM zt_questions q
+    LEFT JOIN zt_papers p ON q.paper_id = p.id
+    WHERE q.id = ?
+  `).get(id);
+  if (!row) return res.status(404).json({ error: '题目不存在' });
+  res.json({ question: formatQuestionRow(row) });
+});
+
+router.get('/questions/:id/image', (req, res) => {
+  const row = db.prepare('SELECT image FROM zt_questions WHERE id = ?').get(Number(req.params.id));
+  if (!row || !row.image) return res.status(404).end();
+  return sendDataUrlAsImage(res, row.image, Boolean(req.query.v));
+});
+
+router.get('/questions/:id/answer-image', (req, res) => {
+  const row = db.prepare('SELECT answer_image FROM zt_questions WHERE id = ?').get(Number(req.params.id));
+  if (!row || !row.answer_image) return res.status(404).end();
+  return sendDataUrlAsImage(res, row.answer_image, Boolean(req.query.v));
 });
 
 router.post('/questions', (req, res) => {
@@ -774,6 +952,7 @@ function formatQuestionSetRow(row, existingIdsSet) {
     questionIds,
     questionCount: questionIds.length,
     exportOpts: exportOpts && typeof exportOpts === 'object' ? exportOpts : {},
+    sortOrder: Number(row.sort_order) || 0,
     created_at: row.created_at,
     updated_at: row.updated_at
   };
@@ -822,19 +1001,47 @@ router.put('/basket', (req, res) => {
 // ==================== 2.6 已保存题单 SQLite 持久化 ====================
 router.get('/sets', (req, res) => {
   const existingIds = new Set(db.prepare('SELECT id FROM zt_questions').all().map(r => r.id));
-  const rows = db.prepare('SELECT * FROM zt_question_sets ORDER BY updated_at DESC, id DESC').all();
+  const rows = db.prepare('SELECT * FROM zt_question_sets ORDER BY sort_order ASC, updated_at DESC, id DESC').all();
+  res.json({ sets: rows.map(r => formatQuestionSetRow(r, existingIds)) });
+});
+
+router.put('/sets/reorder', (req, res) => {
+  const rawIds = Array.isArray(req.body && req.body.ids) ? req.body.ids : [];
+  const existingRows = db.prepare('SELECT id FROM zt_question_sets ORDER BY sort_order ASC, updated_at DESC, id DESC').all();
+  const validSet = new Set(existingRows.map(r => r.id));
+  const ordered = [];
+  const seen = new Set();
+  for (const x of rawIds) {
+    const id = Number(x);
+    if (validSet.has(id) && !seen.has(id)) {
+      ordered.push(id);
+      seen.add(id);
+    }
+  }
+  for (const r of existingRows) {
+    if (!seen.has(r.id)) ordered.push(r.id);
+  }
+  const upd = db.prepare('UPDATE zt_question_sets SET sort_order = ? WHERE id = ?');
+  db.transaction(() => {
+    ordered.forEach((id, idx) => upd.run(idx + 1, id));
+  })();
+  safeExportBankSnapshot();
+  const existingIds = new Set(db.prepare('SELECT id FROM zt_questions').all().map(r => r.id));
+  const rows = db.prepare('SELECT * FROM zt_question_sets ORDER BY sort_order ASC, updated_at DESC, id DESC').all();
   res.json({ sets: rows.map(r => formatQuestionSetRow(r, existingIds)) });
 });
 
 router.post('/sets', (req, res) => {
   const b = req.body || {};
   const exportOpts = b.exportOpts && typeof b.exportOpts === 'object' ? b.exportOpts : {};
-  const name = String(b.name || exportOpts.subtitle || exportOpts.title || '').trim() || '未命名题单';
+  const name = String(b.name || exportOpts.title || exportOpts.subtitle || '').trim() || '未命名题单';
   const questionIds = sanitizeOrderedQuestionIds(b.questionIds);
+  const minRow = db.prepare('SELECT MIN(sort_order) AS min_ord FROM zt_question_sets').get();
+  const nextOrder = minRow && minRow.min_ord !== null ? Number(minRow.min_ord) - 1 : 0;
   const info = db.prepare(`
-    INSERT INTO zt_question_sets (name, question_ids, export_opts, created_at, updated_at)
-    VALUES (?, ?, ?, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
-  `).run(name, JSON.stringify(questionIds), JSON.stringify(exportOpts));
+    INSERT INTO zt_question_sets (name, question_ids, export_opts, sort_order, created_at, updated_at)
+    VALUES (?, ?, ?, ?, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
+  `).run(name, JSON.stringify(questionIds), JSON.stringify(exportOpts), nextOrder);
   const row = db.prepare('SELECT * FROM zt_question_sets WHERE id = ?').get(info.lastInsertRowid);
   safeExportBankSnapshot();
   res.status(201).json({ set: formatQuestionSetRow(row) });
@@ -900,15 +1107,19 @@ router.post('/knowledge', (req, res) => {
 
 router.get('/settings', (req, res) => {
   const ai = getAiConfig();
+  const storage = getBankSyncStatus();
   const stats = {
     papersCount: db.prepare('SELECT COUNT(*) AS c FROM zt_papers').get().c,
     questionsCount: db.prepare('SELECT COUNT(*) AS c FROM zt_questions').get().c,
     recognizedCount: db.prepare("SELECT COUNT(*) AS c FROM zt_questions WHERE TRIM(text) != ''").get().c,
+    analyzedCount: db.prepare("SELECT COUNT(*) AS c FROM zt_questions WHERE analysis_done = 1 AND TRIM(COALESCE(analysis, '')) != ''").get().c,
+    questionSetsCount: db.prepare('SELECT COUNT(*) AS c FROM zt_question_sets').get().c,
     knowledgeCount: db.prepare('SELECT COUNT(*) AS c FROM zt_knowledge_points').get().c,
     dbPath: DB_PATH,
-    papersDir: PAPERS_DIR
+    papersDir: storage.papersDir,
+    storage
   };
-  res.json({ ai, stats });
+  res.json({ ai, stats, storage });
 });
 
 router.put('/settings', (req, res) => {
@@ -921,11 +1132,59 @@ router.put('/settings', (req, res) => {
   res.json({ ai: merged });
 });
 
+router.get('/storage', (req, res) => {
+  res.json({ storage: getBankSyncStatus(), dbPath: DB_PATH });
+});
+
+router.put('/storage', (req, res) => {
+  try {
+    const b = req.body || {};
+    const prevStorage = getStoragePathsSnapshot();
+    const rawSyncDir = typeof b.syncDir === 'string' ? b.syncDir : '';
+    const mode = String(b.mode || (rawSyncDir.trim() ? 'export' : 'save_only')).toLowerCase();
+
+    const saved = setConfiguredSyncDir(rawSyncDir);
+    let migration = null;
+    let exportRes = null;
+    let importRes = null;
+
+    if (saved.isCustom) {
+      if (mode === 'import') {
+        importRes = importBankSnapshot({ force: true });
+        if (!importRes.imported) {
+          // 若同步盘里尚无 snapshot.json，给出明确提示
+          return res.status(400).json({
+            error: `已保存路径，但在该目录未找到 snapshot.json（${getBankSyncStatus().snapshotPath}）。请先在有数据的电脑上点击「保存路径并同步当前题库到空间」。`,
+            storage: getBankSyncStatus()
+          });
+        }
+        invalidateLiteQuestionsCache();
+      } else if (mode === 'export') {
+        const targetPapersDir = getPapersDir();
+        migration = migratePapersToDir([prevStorage.papersDir, DEFAULT_PAPERS_DIR], targetPapersDir);
+        exportRes = exportBankSnapshot();
+      }
+    }
+
+    res.json({
+      saved,
+      mode,
+      migration,
+      exportRes,
+      importRes,
+      storage: getBankSyncStatus()
+    });
+  } catch (err) {
+    res.status(400).json({ error: err.message });
+  }
+});
+
 router.post('/clear', (req, res) => {
   const papers = db.prepare('SELECT file_path FROM zt_papers').all();
+  const curPapersDir = getPapersDir();
   papers.forEach(p => {
     if (p.file_path) {
-      const fp = path.join(PAPERS_DIR, path.basename(p.file_path));
+      const fp = path.join(curPapersDir, path.basename(p.file_path));
       if (fs.existsSync(fp)) {
         try { fs.unlinkSync(fp); } catch (_) {}
       }
@@ -942,22 +1201,31 @@ router.post('/clear', (req, res) => {
   res.json({ cleared: true });
 });
 
-// ==================== 3.5 脱敏题库云端同步接口 (bank-data/) ====================
+// ==================== 3.5 脱敏题库云端同步接口（支持自定义百度网盘同步空间） ====================
 router.get('/sync/status', (req, res) => {
   res.json(getBankSyncStatus());
 });
 
 router.post('/sync/export', (req, res) => {
-  const result = safeExportBankSnapshot();
-  if (!result) return res.status(500).json({ error: '导出题库快照失败' });
-  res.json(result);
+  try {
+    const curStorage = getStoragePathsSnapshot();
+    let migration = null;
+    if (curStorage.isCustomSyncDir) {
+      migration = migratePapersToDir([DEFAULT_PAPERS_DIR], curStorage.papersDir);
+    }
+    const result = exportBankSnapshot();
+    res.json({ ...result, migration, storage: getBankSyncStatus() });
+  } catch (err) {
+    res.status(500).json({ error: '导出题库快照失败：' + err.message });
+  }
 });
 
 router.post('/sync/import', (req, res) => {
   try {
     const force = Boolean(req.body && req.body.force);
     const result = importBankSnapshot({ force });
-    res.json(result);
+    if (result.imported) invalidateLiteQuestionsCache();
+    res.json({ ...result, storage: getBankSyncStatus() });
   } catch (err) {
     res.status(500).json({ error: '导入题库快照失败：' + err.message });
   }
@@ -1323,7 +1591,8 @@ const DOCX_LATEX_SYMBOLS = {
   delta: 'δ', Delta: 'Δ', theta: 'θ', Theta: 'Θ', lambda: 'λ',
   pi: 'π', eta: 'η', rho: 'ρ', sigma: 'σ', Sigma: 'Σ', epsilon: 'ε', varepsilon: 'ε',
   times: '×', cdot: '·', div: '÷', pm: '±', mp: '∓',
-  leq: '≤', le: '≤', geq: '≥', ge: '≥', neq: '≠', ne: '≠',
+  leq: '≤', le: '≤', leqslant: '≤', geq: '≥', ge: '≥', geqslant: '≥', neq: '≠', ne: '≠',
+  gg: '≫', ll: '≪',
   approx: '≈', equiv: '≡', sim: '~', propto: '∝', infty: '∞',
   leftarrow: '←', gets: '←', rightarrow: '→', to: '→', leftrightarrow: '↔',
   Leftarrow: '⇐', Rightarrow: '⇒', Leftrightarrow: '⇔',
@@ -1331,6 +1600,10 @@ const DOCX_LATEX_SYMBOLS = {
   cdots: '…', dots: '…', ldots: '…',
   lfloor: '⌊', rfloor: '⌋', lceil: '⌈', rceil: '⌉',
   in: '∈', notin: '∉', subset: '⊂', subseteq: '⊆', cup: '∪', cap: '∩',
+  oplus: '⊕', otimes: '⊗', odot: '⊙', land: '∧', lor: '∨', lnot: '¬', neg: '¬',
+  blacktriangle: '▲', triangle: '△', bigtriangleup: '△', blacktriangledown: '▼', triangledown: '▽',
+  blacksquare: '■', square: '□', bullet: '•', star: '★', bigstar: '★', diamond: '◇', blacklozenge: '◆',
+  enspace: '\u2002', thinspace: ' ', space: ' ',
   circ: '°', degree: '°', angle: '∠', perp: '⊥', parallel: '∥',
   bmod: ' mod ', mod: ' mod ',
   log: 'log', ln: 'ln', sin: 'sin', cos: 'cos', tan: 'tan', max: 'max', min: 'min',
@@ -1418,8 +1691,17 @@ function parseDocxLatex(expr, style = {}, out = []) {
       if (m) {
         const cmd = m[1];
         i += 1 + cmd.length;
-        if (cmd === 'quad') { pushDocxSeg(out, '  ', { ...style, italic: false }); continue; }
-        if (cmd === 'qquad') { pushDocxSeg(out, '    ', { ...style, italic: false }); continue; }
+        if (cmd === 'quad') { pushDocxSeg(out, '\u3000', { ...style, italic: false }); continue; }
+        if (cmd === 'qquad') { pushDocxSeg(out, '\u3000\u3000', { ...style, italic: false }); continue; }
+        if (cmd === 'binom' || cmd === 'dbinom' || cmd === 'tbinom') {
+          const top = readDocxLatexAtom(s, i);
+          const bot = readDocxLatexAtom(s, top.nextPos);
+          i = bot.nextPos;
+          pushDocxSeg(out, 'C', { ...style, italic: false });
+          parseDocxLatex(top.content, { ...style, sub: true, sup: false }, out);
+          parseDocxLatex(bot.content, { ...style, sup: true, sub: false }, out);
+          continue;
+        }
         if (DOCX_UPRIGHT_WRAPPERS.has(cmd)) {
           const grp = readDocxLatexAtom(s, i); i = grp.nextPos;
           parseDocxLatex(grp.content, { ...style, upright: true, italic: false }, out);

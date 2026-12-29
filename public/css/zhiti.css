@@ -781,6 +781,10 @@
   cursor: zoom-in;
 }
 
+.zt-fig-img:last-child {
+  margin-bottom: 0;
+}
+
 .zt-lightbox-card {
   width: 96vw;
   height: 94vh;

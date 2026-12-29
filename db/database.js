@@ -1,18 +1,14 @@
 const path = require('path');
-const fs = require('fs');
 const Database = require('better-sqlite3');
+const {
+  DATA_DIR,
+  DEFAULT_PAPERS_DIR,
+  getPapersDir,
+  ensurePapersDir,
+  resolvePaperFilePath
+} = require('./storage-paths');
 
-const DATA_DIR = process.env.DATA_DIR
-  ? path.resolve(process.env.DATA_DIR)
-  : path.join(__dirname, '..', 'data');
-const PAPERS_DIR = path.join(DATA_DIR, 'papers');
-if (!fs.existsSync(DATA_DIR)) {
-  fs.mkdirSync(DATA_DIR, { recursive: true });
-}
-if (!fs.existsSync(PAPERS_DIR)) {
-  fs.mkdirSync(PAPERS_DIR, { recursive: true });
-}
-
+const PAPERS_DIR = DEFAULT_PAPERS_DIR;
 const DB_PATH = path.join(DATA_DIR, 'zj_tech.db');
 const db = new Database(DB_PATH);
 
@@ -140,6 +136,7 @@ function initSchema() {
       name TEXT NOT NULL,
       question_ids TEXT NOT NULL DEFAULT '[]',
       export_opts TEXT NOT NULL DEFAULT '{}',
+      sort_order INTEGER NOT NULL DEFAULT 0,
       created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
       updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
     );
@@ -153,8 +150,26 @@ function initSchema() {
   if (!qCols.includes('analyzed_at')) {
     db.exec("ALTER TABLE zt_questions ADD COLUMN analyzed_at TEXT NOT NULL DEFAULT ''");
   }
+
+  // 兼容旧版数据库平滑迁移：为已保存题单补充 sort_order 排序列
+  const setCols = db.prepare('PRAGMA table_info(zt_question_sets)').all().map(c => c.name);
+  if (!setCols.includes('sort_order')) {
+    db.exec('ALTER TABLE zt_question_sets ADD COLUMN sort_order INTEGER NOT NULL DEFAULT 0');
+    const existingSets = db.prepare('SELECT id FROM zt_question_sets ORDER BY updated_at DESC, id DESC').all();
+    const updOrder = db.prepare('UPDATE zt_question_sets SET sort_order = ? WHERE id = ?');
+    existingSets.forEach((s, idx) => updOrder.run(idx + 1, s.id));
+  }
 }
 
 initSchema();
 
-module.exports = { db, initSchema, DB_PATH, DATA_DIR, PAPERS_DIR };
+module.exports = {
+  db,
+  initSchema,
+  DB_PATH,
+  DATA_DIR,
+  PAPERS_DIR,
+  getPapersDir,
+  ensurePapersDir,
+  resolvePaperFilePath
+};

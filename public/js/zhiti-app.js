@@ -142,6 +142,100 @@
     else basketSaveTimer = setTimeout(doSave, 350);
   }
 
+  function hasQImg(q) {
+    return Boolean(q && ((q.image && String(q.image).trim()) || q.has_image));
+  }
+
+  function hasAnsImg(q) {
+    return Boolean(q && ((q.answer_image && String(q.answer_image).trim()) || q.has_answer_image));
+  }
+
+  function getQImgSrc(q) {
+    if (!q) return '';
+    if (q.image && String(q.image).trim()) return q.image;
+    if (q.has_image && q.id) {
+      return `/api/zhiti/questions/${q.id}/image?v=${encodeURIComponent(q.image_sig || '1')}`;
+    }
+    return '';
+  }
+
+  function getAnsImgSrc(q) {
+    if (!q) return '';
+    if (q.answer_image && String(q.answer_image).trim()) return q.answer_image;
+    if (q.has_answer_image && q.id) {
+      return `/api/zhiti/questions/${q.id}/answer-image?v=${encodeURIComponent(q.answer_image_sig || '1')}`;
+    }
+    return '';
+  }
+
+  function hasActiveBankFilters() {
+    return Boolean(
+      (zt.filters.q && zt.filters.q.trim()) ||
+      zt.filters.subject !== '全部' ||
+      zt.filters.question_type !== '全部' ||
+      zt.filters.difficulty !== '全部' ||
+      zt.filters.knowledge !== '全部' ||
+      zt.filters.paper_id !== '全部' ||
+      zt.filters.unrecognized
+    );
+  }
+
+  function mergeQuestionIntoState(fullQ) {
+    if (!fullQ || !fullQ.id) return fullQ;
+    const i1 = zt.questions.findIndex(x => x.id === fullQ.id);
+    if (i1 >= 0) zt.questions[i1] = fullQ;
+    const i2 = zt.allQuestions.findIndex(x => x.id === fullQ.id);
+    if (i2 >= 0) zt.allQuestions[i2] = fullQ;
+    return fullQ;
+  }
+
+  async function ensureQuestionFull(qOrId) {
+    const id = typeof qOrId === 'object' && qOrId ? Number(qOrId.id) : Number(qOrId);
+    const local = zt.questions.find(x => x.id === id)
+      || zt.allQuestions.find(x => x.id === id)
+      || (typeof qOrId === 'object' ? qOrId : null);
+    if (!id) return local;
+    const needImg = local ? (Boolean(local.has_image) && !local.image) : true;
+    const needAnsImg = local ? (Boolean(local.has_answer_image) && !local.answer_image) : true;
+    if (local && !needImg && !needAnsImg) return local;
+    const res = await api(`/api/zhiti/questions/${id}`);
+    return res && res.question ? mergeQuestionIntoState(res.question) : local;
+  }
+
+  async function ensureQuestionsImages(questions) {
+    const list = Array.isArray(questions) ? questions : [];
+    const needIds = [];
+    for (const q of list) {
+      if (!q || !q.id) continue;
+      if ((q.has_image && !q.image) || (q.has_answer_image && !q.answer_image)) {
+        needIds.push(q.id);
+      }
+    }
+    if (!needIds.length) return list;
+    const res = await api('/api/zhiti/questions/images', {
+      method: 'POST',
+      body: JSON.stringify({ ids: needIds })
+    });
+    const imgMap = (res && res.images) || {};
+    for (const q of list) {
+      const entry = imgMap[q.id];
+      if (!entry) continue;
+      if (entry.image) q.image = entry.image;
+      if (entry.answer_image) q.answer_image = entry.answer_image;
+      const inList = zt.questions.find(x => x.id === q.id);
+      if (inList && inList !== q) {
+        if (entry.image) inList.image = entry.image;
+        if (entry.answer_image) inList.answer_image = entry.answer_image;
+      }
+      const inAll = zt.allQuestions.find(x => x.id === q.id);
+      if (inAll && inAll !== q) {
+        if (entry.image) inAll.image = entry.image;
+        if (entry.answer_image) inAll.answer_image = entry.answer_image;
+      }
+    }
+    return list;
+  }
+
   async function refreshQuestionSets() {
     const res = await api('/api/zhiti/sets');
     zt.questionSets = res.sets || [];
@@ -156,7 +250,7 @@
       api('/api/zhiti/knowledge'),
       api('/api/zhiti/settings'),
       api('/api/zhiti/basket'),
-      api('/api/zhiti/questions'),
+      api('/api/zhiti/questions?lite=1'),
       api('/api/zhiti/sets')
     ]);
     zt.papers = pRes.papers || [];
@@ -174,11 +268,16 @@
     zt.activeSetId = bRes.activeSetId && zt.questionSets.some(s => s.id === Number(bRes.activeSetId))
       ? Number(bRes.activeSetId)
       : null;
-    await refreshQuestions();
+    if (hasActiveBankFilters()) {
+      await refreshQuestions();
+    } else {
+      zt.questions = [...zt.allQuestions];
+    }
   }
 
   async function refreshQuestions() {
     const qs = new URLSearchParams();
+    qs.set('lite', '1');
     if (zt.filters.q) qs.set('q', zt.filters.q);
     if (zt.filters.subject !== '全部') qs.set('subject', zt.filters.subject);
     if (zt.filters.question_type !== '全部') qs.set('question_type', zt.filters.question_type);
@@ -188,6 +287,9 @@
     if (zt.filters.unrecognized) qs.set('unrecognized', '1');
     const res = await api(`/api/zhiti/questions?${qs.toString()}`);
     zt.questions = res.questions || [];
+    if (!hasActiveBankFilters()) {
+      zt.allQuestions = [...zt.questions];
+    }
   }
 
   function renderShell() {
@@ -1254,11 +1356,11 @@
       }
     }
 
-    // 2. 全库切图精确一致 / 视觉指纹相似度检测
+    // 2. 同试卷切图精确一致 / 视觉指纹相似度检测
     const newFp = await getImageFingerprint(null, stitchedDataUrl);
     for (const q of pool) {
-      if (matchedIds.has(q.id) || !q.image) continue;
-      if (q.image === stitchedDataUrl) {
+      if (matchedIds.has(q.id) || !hasQImg(q)) continue;
+      if (q.image && q.image === stitchedDataUrl) {
         matchedIds.add(q.id);
         matches.push({
           question: q,
@@ -1268,8 +1370,12 @@
         continue;
       }
       if (!newFp) continue;
-      const fpKey = `${q.id}:${q.image.length}`;
-      const oldFp = await getImageFingerprint(fpKey, q.image);
+      // 为避免拉取无关试卷的全库大图，视觉指纹对比仅检测同试卷或内存已加载图片的题目
+      if (!q.image && Number(q.paper_id) !== Number(paperId)) continue;
+      const imgSrc = getQImgSrc(q);
+      if (!imgSrc) continue;
+      const fpKey = `${q.id}:${q.image_sig || (q.image ? q.image.length : 1)}`;
+      const oldFp = await getImageFingerprint(fpKey, imgSrc);
       const { mad, ncc, aspectDiff } = compareFingerprints(newFp, oldFp);
       if (aspectDiff <= 0.14 && mad <= 12 && ncc >= 0.90) {
         matchedIds.add(q.id);
@@ -1316,7 +1422,7 @@
             </div>
             <div class="zt-dup-box">
               <div style="font-size:12.5px;font-weight:800;color:var(--zt-primary);">题库已有题目 #${q.id}</div>
-              ${q.image ? `<img src="${q.image}" alt="已有题目切图" />` : `<div style="padding:20px;text-align:center;color:#94a3b8;font-size:12px;">（纯文字题目）</div>`}
+              ${hasQImg(q) ? `<img src="${getQImgSrc(q)}" alt="已有题目切图" />` : `<div style="padding:20px;text-align:center;color:#94a3b8;font-size:12px;">（纯文字题目）</div>`}
               ${q.text ? `<div style="font-size:12px;color:var(--text-secondary);max-height:60px;overflow:hidden;">${esc(q.text.slice(0, 90))}</div>` : ''}
             </div>
           </div>
@@ -1564,7 +1670,7 @@
 
   // ==================== 3. 智能题库视图（每页 8 题，四列网格，上下分页） ====================
   function renderBankView(elRoot) {
-    const unrecognizedCount = zt.questions.filter(q => !q.text.trim() && q.image).length;
+    const unrecognizedCount = zt.questions.filter(q => !q.text.trim() && hasQImg(q)).length;
     const unanalyzedCount = zt.questions.filter(q => (q.text || '').trim() && !(q.analysis_done && (q.analysis || '').trim())).length;
     const analyzableCount = zt.questions.filter(q => (q.text || '').trim()).length;
     const totalCount = zt.questions.length;
@@ -1662,7 +1768,7 @@
                       ${(QUESTION_TYPES.includes(q.question_type) ? QUESTION_TYPES : [q.question_type, ...QUESTION_TYPES]).map(t => `<option value="${esc(t)}" ${q.question_type === t ? 'selected' : ''}>${esc(t)}</option>`).join('')}
                     </select>
                     ${q.analysis_done ? `<span class="badge zt-badge-analyzed" title="数据库已标记完成解析（批量解析将自动跳过）">✓ 已解析</span>` : ''}
-                    ${((q.answer || '').trim() || (q.answer_image || '').trim()) ? `<span class="badge zt-badge-answered" title="${(q.answer || '').trim() ? '已录入参考答案' : '已上传参考答案截图'}">✓ 已录答案</span>` : ''}
+                    ${((q.answer || '').trim() || hasAnsImg(q)) ? `<span class="badge zt-badge-answered" title="${(q.answer || '').trim() ? '已录入参考答案' : '已上传参考答案截图'}">✓ 已录答案</span>` : ''}
                     ${q.paper_title ? `<span style="font-size:12px;color:var(--text-muted);">出处：${esc(q.paper_title)}</span>` : ''}
                   </div>
                   <div style="display:flex;gap:6px;flex-wrap:wrap;">
@@ -1671,20 +1777,20 @@
                 </div>
 
                 <div class="zt-q-body">
-                  ${q.text ? `<div class="zt-q-text">${renderMathHtml(q.text, { questionId: q.id })}</div>` : `<div style="font-size:12.5px;color:#d97706;">（尚未识别文字，可点击下方「AI 识题」转为可编辑文字与 LaTeX 公式）</div>`}
-                  ${q.image ? ((q.text || '').trim()
-                    ? `<details class="zt-orig-details"><summary>查看题目原始整图（备查）</summary><div class="zt-q-img-wrap" style="margin-top:6px;"><img src="${q.image}" alt="题目原图" /></div></details>`
-                    : `<div class="zt-q-img-wrap"><img src="${q.image}" alt="题目原图" /></div>`) : ''}
+                  ${q.text ? `<div class="zt-q-text">${renderMathHtml(q.text, { questionId: q.id, showFigureControls: false })}</div>` : `<div style="font-size:12.5px;color:#d97706;">（尚未识别文字，可点击下方「AI 识题」转为可编辑文字与 LaTeX 公式）</div>`}
+                  ${hasQImg(q) ? ((q.text || '').trim()
+                    ? `<details class="zt-orig-details"><summary>查看题目原始整图（备查）</summary><div class="zt-q-img-wrap" style="margin-top:6px;"><img data-lazy-src="${getQImgSrc(q)}" loading="lazy" alt="题目原图" /></div></details>`
+                    : `<div class="zt-q-img-wrap"><img src="${getQImgSrc(q)}" loading="lazy" alt="题目原图" /></div>`) : ''}
                   ${q.answer ? `
                     <details class="zt-fold-details zt-fold-answer">
                       <summary><span>参考答案</span><span class="zt-fold-hint">点击展开详情</span></summary>
                       <div class="zt-fold-body">${renderMathHtml(q.answer)}</div>
                     </details>
                   ` : ''}
-                  ${q.answer_image ? `
+                  ${hasAnsImg(q) ? `
                     <details class="zt-orig-details">
                       <summary>查看参考答案截图（点击展开）</summary>
-                      <div class="zt-q-img-wrap" style="margin-top:6px;"><img src="${q.answer_image}" alt="答案原图" /></div>
+                      <div class="zt-q-img-wrap" style="margin-top:6px;"><img data-lazy-src="${getAnsImgSrc(q)}" loading="lazy" alt="答案原图" /></div>
                     </details>
                   ` : ''}
                   ${q.analysis ? `
@@ -1895,7 +2001,7 @@
     const batchBtn = document.getElementById('zt-batch-rec');
     if (batchBtn) {
       batchBtn.addEventListener('click', async () => {
-        const targets = zt.questions.filter(q => !(q.text || '').trim() && q.image);
+        const targets = zt.questions.filter(q => !(q.text || '').trim() && hasQImg(q));
         if (!targets.length) {
           toastFn('当前列表中没有待识别的图片题目');
           return;
@@ -2090,15 +2196,24 @@
       });
     };
 
-    // 异步裁剪并渲染所有内嵌图示 ![图示](bbox:x,y,w,h)
-    const qImgMap = new Map(zt.questions.map(q => [q.id, q.image]));
+    // 异步裁剪并渲染所有内嵌图示 ![图示](bbox:x,y,w,h)（仅按需加载当前页有配图的二进制原图）
+    const qImgMap = new Map(pageQuestions.map(q => [q.id, getQImgSrc(q)]));
     Promise.resolve(hydrateInlineFigures(elRoot, qid => qImgMap.get(qid) || '')).then(() => {
       requestAnimationFrame(refreshCardOverflowStates);
       setTimeout(refreshCardOverflowStates, 120);
     });
     requestAnimationFrame(refreshCardOverflowStates);
     elRoot.querySelectorAll('.zt-q-grid .zt-q-body details').forEach(dt => {
-      dt.addEventListener('toggle', () => requestAnimationFrame(refreshCardOverflowStates));
+      dt.addEventListener('toggle', () => {
+        if (dt.open) {
+          dt.querySelectorAll('img[data-lazy-src]').forEach(img => {
+            if (!img.getAttribute('src')) {
+              img.src = img.dataset.lazySrc;
+            }
+          });
+        }
+        requestAnimationFrame(refreshCardOverflowStates);
+      });
     });
     elRoot.querySelectorAll('.zt-q-grid .zt-q-body img').forEach(img => {
       img.addEventListener('load', () => requestAnimationFrame(refreshCardOverflowStates));
@@ -4273,13 +4388,22 @@
   }
 
   /** 在线编辑 / 新建题目弹窗（带实时 KaTeX 公式预览） */
+  let detailOpenSeq = 0;
+
   /** 独立全屏题目详情与编辑页面：左栏完整预览与原图对照，右栏一站式编辑（含多子题答案、配图调整、AI 辅助与上下题切换） */
-  function openQuestionDetailPage(questionOrId, draftOverride = null) {
+  async function openQuestionDetailPage(questionOrId, draftOverride = null) {
+    const seq = ++detailOpenSeq;
     const targetId = typeof questionOrId === 'object' ? questionOrId.id : Number(questionOrId);
+    let baseQ = null;
+    try {
+      baseQ = await ensureQuestionFull(questionOrId);
+    } catch (_) {
+      baseQ = zt.questions.find(x => x.id === targetId)
+        || zt.allQuestions.find(x => x.id === targetId)
+        || (typeof questionOrId === 'object' ? questionOrId : null);
+    }
+    if (seq !== detailOpenSeq) return;
     const listIdx = zt.questions.findIndex(x => x.id === targetId);
-    const baseQ = (listIdx >= 0 ? zt.questions[listIdx] : null)
-      || zt.allQuestions.find(x => x.id === targetId)
-      || (typeof questionOrId === 'object' ? questionOrId : null);
     if (!baseQ) {
       toastFn('未找到该题目');
       return;
@@ -4339,8 +4463,6 @@
           <button type="button" class="btn" id="dp-ai-gen-ans" style="padding:5px 11px;font-size:12px;">${iconMarkup('sparkles')} AI 生成答案</button>
           <button type="button" class="btn" id="dp-ai-kp" style="padding:5px 11px;font-size:12px;">${iconMarkup('sparkles')} AI 推荐知识点</button>
           <button type="button" class="btn" id="dp-ai-ana" style="padding:5px 11px;font-size:12px;">${iconMarkup('sparkles')} AI 题目理解</button>
-        </div>
-        <div>
           <button type="button" class="btn btn-danger-soft" id="dp-del" style="padding:5px 11px;font-size:12px;">删除本题</button>
         </div>
       </div>
@@ -4861,10 +4983,16 @@
     });
   }
 
-  function openQuestionModal(question) {
+  async function openQuestionModal(question) {
     const modalRoot = document.getElementById('modal-root');
     const isNew = !question;
-    const q = question || {
+    let resolvedQ = question;
+    if (!isNew && question.id && ((question.has_image && !question.image) || (question.has_answer_image && !question.answer_image))) {
+      try {
+        resolvedQ = (await ensureQuestionFull(question.id)) || question;
+      } catch (_) {}
+    }
+    const q = resolvedQ || {
       subject: '信息技术', question_type: '单选题', difficulty: 3,
       text: '', answer: '', analysis: '', knowledge: []
     };
@@ -5402,8 +5530,8 @@
                 暂无已保存题单。<br/>选好题目后点击上方「💾 保存题单到数据库」，新建题单不会影响旧题单读取。
               </div>
             ` : `
-              <div class="zt-saved-sets-list">
-                ${zt.questionSets.map(s => {
+              <div class="zt-saved-sets-list" id="zt-saved-sets-list">
+                ${zt.questionSets.map((s, sIdx) => {
                   const isCurrent = activeSet && activeSet.id === s.id;
                   return `
                     <div class="zt-saved-set-item ${isCurrent ? 'active' : ''}">
@@ -5417,6 +5545,8 @@
                         </div>
                       </div>
                       <div class="zt-saved-set-actions">
+                        <button type="button" class="btn" data-mv-set-up="${sIdx}" ${sIdx === 0 ? 'disabled' : ''} style="padding:3px 7px;font-size:11.5px;" title="上移此题单">↑</button>
+                        <button type="button" class="btn" data-mv-set-dn="${sIdx}" ${sIdx === zt.questionSets.length - 1 ? 'disabled' : ''} style="padding:3px 7px;font-size:11.5px;" title="下移此题单">↓</button>
                         <button class="btn ${isCurrent ? '' : 'btn-zt'}" data-load-set="${s.id}" style="padding:3px 9px;font-size:11.5px;">读取</button>
                         <button class="btn" data-copy-set="${s.id}" style="padding:3px 9px;font-size:11.5px;" title="复制此题单及所含全部题目生成一份独立新题单">复制</button>
                         <button class="btn" data-rename-set="${s.id}" style="padding:3px 8px;font-size:11.5px;">改名</button>
@@ -5479,6 +5609,7 @@
                     </select>
                     <span class="badge badge-neutral" title="数据库题目编号">题库 #${q.id}</span>
                     <button type="button" class="btn" data-edit-sel="${q.id}" style="padding:2px 9px;font-size:11.5px;">✎ 编辑</button>
+                    ${q.paper_title ? `<span style="font-size:12px;font-weight:500;color:var(--text-muted);max-width:340px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="${esc(q.paper_title)}">出处：${esc(q.paper_title)}</span>` : ''}
                   </div>
                   <div style="font-size:13px;color:var(--text-secondary);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">
                     ${esc((q.text || '[切图题目 #' + q.id + ']').replace(/\n/g, ' '))}
@@ -5600,6 +5731,45 @@
         renderShell();
       });
     }
+
+    const moveSavedSet = async (fromIdx, toIdx) => {
+      if (toIdx < 0 || toIdx >= zt.questionSets.length) return;
+      const listEl = document.getElementById('zt-saved-sets-list');
+      const prevScrollTop = listEl ? listEl.scrollTop : 0;
+      const nextList = [...zt.questionSets];
+      [nextList[fromIdx], nextList[toIdx]] = [nextList[toIdx], nextList[fromIdx]];
+      zt.questionSets = nextList;
+      try {
+        const res = await api('/api/zhiti/sets/reorder', {
+          method: 'PUT',
+          body: JSON.stringify({ ids: nextList.map(s => s.id) })
+        });
+        if (res && Array.isArray(res.sets)) {
+          zt.questionSets = res.sets;
+        }
+        renderShell();
+        const newListEl = document.getElementById('zt-saved-sets-list');
+        if (newListEl) newListEl.scrollTop = prevScrollTop;
+      } catch (err) {
+        await refreshQuestionSets();
+        toastFn('调整题单顺序失败：' + err.message);
+        renderShell();
+      }
+    };
+
+    elRoot.querySelectorAll('[data-mv-set-up]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const idx = Number(btn.dataset.mvSetUp);
+        if (idx > 0) moveSavedSet(idx, idx - 1);
+      });
+    });
+
+    elRoot.querySelectorAll('[data-mv-set-dn]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const idx = Number(btn.dataset.mvSetDn);
+        if (idx < zt.questionSets.length - 1) moveSavedSet(idx, idx + 1);
+      });
+    });
 
     elRoot.querySelectorAll('[data-load-set]').forEach(btn => {
       btn.addEventListener('click', () => {
@@ -5946,7 +6116,8 @@
       syncOpts();
       if (!selectedQuestions.length) { toastFn('请先选择至少一道题目再导出'); return; }
       try {
-        toastFn(`正在生成 ${label}...`);
+        toastFn(`正在加载题目配图并生成 ${label}...`);
+        await ensureQuestionsImages(selectedQuestions);
         await fn(selectedQuestions, zt.exportOpts);
         toastFn(`✓ ${label} 导出成功！`);
       } catch (err) {
@@ -5963,7 +6134,7 @@
   /** 组卷导出页：批量勾选导入 / 移出 / 删除题目弹窗（原地增量更新，绝不跳滚动条） */
   async function openBatchPickQuestionsModal() {
     const modalRoot = document.getElementById('modal-root');
-    const res = await api('/api/zhiti/questions');
+    const res = await api('/api/zhiti/questions?lite=1');
     const allQuestions = res.questions || [];
     let filterSubj = '全部';
     let filterKeyword = '';
@@ -6267,15 +6438,48 @@
         </div>
 
         <div class="zt-card">
-          <h3 style="font-size:16px;font-weight:800;margin-bottom:14px;">本地 SQLite 数据与存储概况</h3>
-          <div style="display:flex;flex-direction:column;gap:10px;font-size:13.5px;margin-bottom:20px;">
-            <div class="zt-region-chip"><span>已导入试卷数</span><strong>${st.papersCount ?? 0} 份</strong></div>
-            <div class="zt-region-chip"><span>题库总题数</span><strong>${st.questionsCount ?? 0} 题</strong></div>
-            <div class="zt-region-chip"><span>已结构化文本题数</span><strong>${st.recognizedCount ?? 0} 题</strong></div>
-            <div class="zt-region-chip"><span>知识点标签库</span><strong>${st.knowledgeCount ?? 0} 个</strong></div>
-            <div style="font-size:12px;color:var(--text-muted);padding:10px;background:#f8fafc;border-radius:10px;word-break:break-all;">
-              <div><strong>SQLite 路径：</strong>${esc(st.dbPath || '')}</div>
-              <div style="margin-top:4px;"><strong>试卷目录：</strong>${esc(st.papersDir || '')}</div>
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:8px;">
+            <h3 style="font-size:16px;font-weight:800;">同步空间与本地存储设置</h3>
+            ${(st.storage && st.storage.isCustomSyncDir)
+              ? `<span class="badge" style="background:#dcfce7;color:#166534;font-weight:700;">☁️ 已启用网盘同步空间</span>`
+              : `<span class="badge" style="background:#fef3c7;color:#92400e;font-weight:700;">📁 默认项目目录</span>`}
+          </div>
+          <p style="font-size:12.5px;color:var(--text-muted);margin-bottom:14px;line-height:1.55;">
+            将整理好的<strong>高清题图</strong>、<strong>原题 PDF</strong> 和<strong>题库快照（不含 AI 密钥）</strong>保存到本地百度网盘同步目录；GitHub 仅同步项目代码，换电脑只需填好对应盘符的同步路径即可一键恢复全部题库与原卷。
+          </p>
+
+          <div class="zt-field full" style="margin-bottom:10px;">
+            <label style="font-weight:700;">百度网盘同步空间目录（本机独立保存，不影响 Git）</label>
+            <input id="s-sync-dir" type="text" value="${esc((st.storage && st.storage.syncDir) || '')}" placeholder="例如：F:\\tongbukongjian\\BaiduSyncdisk\\dianzitik" ${(st.storage && st.storage.fromEnv) ? 'disabled' : ''} />
+            <div style="font-size:11.5px;color:var(--text-muted);margin-top:4px;line-height:1.5;">
+              目录结构：<code>snapshot.json</code>（题库文字/解析/题单） · <code>images\\</code>（高清题图） · <code>papers\\</code>（原题 PDF）
+            </div>
+          </div>
+
+          <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px;">
+            <button type="button" class="btn btn-zt" id="s-sync-save-export" style="padding:6px 13px;font-size:12.5px;">💾 保存路径并同步当前题库到空间</button>
+            <button type="button" class="btn btn-primary-it" id="s-sync-save-import" style="padding:6px 13px;font-size:12.5px;">⬇️ 从同步空间导入题库到本地</button>
+            <button type="button" class="btn" id="s-sync-export-now" style="padding:6px 11px;font-size:12.5px;">🔄 立即重新导出</button>
+            ${(st.storage && st.storage.isCustomSyncDir && !st.storage.fromEnv)
+              ? `<button type="button" class="btn" id="s-sync-reset-dir" style="padding:6px 11px;font-size:12.5px;">↩️ 恢复默认目录</button>`
+              : ''}
+          </div>
+
+          <div id="s-sync-msg" style="display:none;margin-bottom:12px;padding:9px 12px;border-radius:10px;background:#f0fdf4;border:1px solid #bbf7d0;color:#166534;font-size:12.5px;line-height:1.5;"></div>
+
+          <div style="display:flex;flex-direction:column;gap:8px;font-size:13px;margin-bottom:16px;">
+            <div class="zt-region-chip"><span>已导入试卷 / 题库总题数</span><strong>${st.papersCount ?? 0} 份 · ${st.questionsCount ?? 0} 题（已解析 ${st.analyzedCount ?? 0}）</strong></div>
+            <div class="zt-region-chip"><span>已保存题单 / 知识点标签</span><strong>${st.questionSetsCount ?? 0} 份 · ${st.knowledgeCount ?? 0} 个</strong></div>
+            <div class="zt-region-chip">
+              <span>同步空间高清图 / 原卷 PDF</span>
+              <strong>${st.storage?.imagesStats?.count ?? 0} 张（${((st.storage?.imagesStats?.bytes || 0) / 1024 / 1024).toFixed(1)} MB） · ${st.storage?.papersStats?.count ?? 0} 份（${((st.storage?.papersStats?.bytes || 0) / 1024 / 1024).toFixed(1)} MB）</strong>
+            </div>
+            <div style="font-size:12px;color:var(--text-muted);padding:10px;background:#f8fafc;border-radius:10px;word-break:break-all;line-height:1.6;">
+              <div><strong>同步快照目录：</strong>${esc(st.storage?.bankDataDir || '')}</div>
+              <div><strong>高清题图目录：</strong>${esc(st.storage?.imagesDir || '')}</div>
+              <div><strong>原题 PDF 目录：</strong>${esc(st.storage?.papersDir || st.papersDir || '')}</div>
+              <div><strong>本机 SQLite（含 AI 密钥，不同步）：</strong>${esc(st.dbPath || '')}</div>
+              ${st.storage?.exportedAt ? `<div><strong>最近同步时间：</strong>${esc(new Date(st.storage.exportedAt).toLocaleString('zh-CN'))}（${st.storage.inSync ? '已与本地一致' : '有待同步变更'}）</div>` : ''}
             </div>
           </div>
 
@@ -6360,6 +6564,117 @@
         btn.disabled = false; btn.textContent = '拉取当前 Key 可用模型';
       }
     });
+
+    const showSyncMsg = (text, isErr = false) => {
+      const box = document.getElementById('s-sync-msg');
+      if (!box) return;
+      box.style.display = 'block';
+      box.style.background = isErr ? '#fef2f2' : '#f0fdf4';
+      box.style.borderColor = isErr ? '#fecaca' : '#bbf7d0';
+      box.style.color = isErr ? '#991b1b' : '#166534';
+      box.textContent = text;
+    };
+
+    const saveExportBtn = document.getElementById('s-sync-save-export');
+    if (saveExportBtn) {
+      saveExportBtn.addEventListener('click', async () => {
+        const dirVal = (document.getElementById('s-sync-dir').value || '').trim();
+        if (!dirVal) {
+          toastFn('请先填写同步空间完整路径，例如 F:\\tongbukongjian\\BaiduSyncdisk\\dianzitik');
+          return;
+        }
+        saveExportBtn.disabled = true;
+        saveExportBtn.textContent = '正在迁移原卷并同步高清图...';
+        try {
+          const res = await api('/api/zhiti/storage', {
+            method: 'PUT',
+            body: JSON.stringify({ syncDir: dirVal, mode: 'export' })
+          });
+          await refreshCoreData();
+          const mig = res.migration || {};
+          const exp = res.exportRes || {};
+          const msg = `✓ 已启用同步空间「${res.storage?.bankDataDir || dirVal}」：同步 ${exp.questionsCount ?? 0} 道题、${exp.imagesCount ?? 0} 张高清图、迁移原卷 ${mig.copiedCount ?? 0} 份（已存在跳过 ${mig.skippedCount ?? 0} 份）。`;
+          toastFn('✓ 同步空间设置成功，高清图与原卷已同步');
+          renderShell();
+          showSyncMsg(msg);
+        } catch (err) {
+          saveExportBtn.disabled = false;
+          saveExportBtn.textContent = '💾 保存路径并同步当前题库到空间';
+          showSyncMsg('设置失败：' + err.message, true);
+          toastFn('设置失败：' + err.message);
+        }
+      });
+    }
+
+    const saveImportBtn = document.getElementById('s-sync-save-import');
+    if (saveImportBtn) {
+      saveImportBtn.addEventListener('click', async () => {
+        const dirVal = (document.getElementById('s-sync-dir').value || '').trim();
+        if (!dirVal) {
+          toastFn('请先填写已同步到本地的百度网盘目录路径');
+          return;
+        }
+        if (!confirm(`确认从「${dirVal}」导入题库快照、高清题图与原卷绑定并覆盖当前本地题库吗？（本机 AI API 密钥会完整保留）`)) return;
+        saveImportBtn.disabled = true;
+        saveImportBtn.textContent = '正在从同步空间导入...';
+        try {
+          const res = await api('/api/zhiti/storage', {
+            method: 'PUT',
+            body: JSON.stringify({ syncDir: dirVal, mode: 'import' })
+          });
+          await refreshCoreData();
+          const imp = res.importRes || {};
+          const msg = `✓ 已从同步空间导入 ${imp.papersCount ?? 0} 份试卷（已匹配原卷 ${imp.matchedPaperFiles ?? 0} 份）、${imp.questionsCount ?? 0} 道题、${imp.questionSetsCount ?? 0} 份题单（已保留本地 AI 密钥）。`;
+          toastFn('✓ 已从同步空间导入全部题库');
+          renderShell();
+          showSyncMsg(msg);
+        } catch (err) {
+          saveImportBtn.disabled = false;
+          saveImportBtn.textContent = '⬇️ 从同步空间导入题库到本地';
+          showSyncMsg('导入失败：' + err.message, true);
+          toastFn('导入失败：' + err.message);
+        }
+      });
+    }
+
+    const exportNowBtn = document.getElementById('s-sync-export-now');
+    if (exportNowBtn) {
+      exportNowBtn.addEventListener('click', async () => {
+        exportNowBtn.disabled = true;
+        exportNowBtn.textContent = '正在同步...';
+        try {
+          const res = await api('/api/zhiti/sync/export', { method: 'POST' });
+          await refreshCoreData();
+          const msg = `✓ 已导出同步至「${res.bankDataDir || ''}」：${res.questionsCount ?? 0} 道题、${res.imagesCount ?? 0} 张高清图${res.migration ? `、补齐原卷 ${res.migration.copiedCount} 份` : ''}。`;
+          toastFn('✓ 题库快照与高清图已同步');
+          renderShell();
+          showSyncMsg(msg);
+        } catch (err) {
+          exportNowBtn.disabled = false;
+          exportNowBtn.textContent = '🔄 立即重新导出';
+          showSyncMsg('导出失败：' + err.message, true);
+          toastFn('导出失败：' + err.message);
+        }
+      });
+    }
+
+    const resetDirBtn = document.getElementById('s-sync-reset-dir');
+    if (resetDirBtn) {
+      resetDirBtn.addEventListener('click', async () => {
+        if (!confirm('确认恢复为默认项目目录吗？（不会删除百度网盘同步空间中已保存的文件）')) return;
+        try {
+          await api('/api/zhiti/storage', {
+            method: 'PUT',
+            body: JSON.stringify({ syncDir: '', mode: 'save_only' })
+          });
+          await refreshCoreData();
+          toastFn('✓ 已恢复为默认项目存储目录');
+          renderShell();
+        } catch (err) {
+          toastFn('恢复失败：' + err.message);
+        }
+      });
+    }
 
     document.getElementById('s-reset-samples').addEventListener('click', async () => {
       if (!confirm('确认清空当前所有导入试卷与题目，并恢复 4 道浙江技术内置样题？')) return;
